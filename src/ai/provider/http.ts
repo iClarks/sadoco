@@ -61,13 +61,18 @@ export async function postLlm(
   apiKey: string,
   body: unknown,
   tier: ModelTier,
+  extraHeaders?: Record<string, string>,
 ): Promise<{ ok: boolean; status: number; text: string }> {
   const timeoutMs = llmTimeoutMs(tier);
   let res: Response;
   try {
     res = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+        ...extraHeaders,
+      },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
     });
