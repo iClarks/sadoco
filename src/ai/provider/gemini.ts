@@ -14,17 +14,26 @@ import {
 
 const MAX_ATTEMPTS = 2;
 
+// 思考 token 计入 max_tokens。3.5 Flash-Lite / 3.6 Flash / 3.8 Flash 的输出上限都是 65536。
+// 上限过低时思考会把正文挤空（例如 maxOutputTokens=64 时 thoughts 用掉 60，finishReason=MAX_TOKENS，content 为空），
+// 结构化 JSON 和随后的一次修复重试都无法解析。这里用模型上限，而不是逼模型写满。
+const MAX_OUTPUT_TOKENS = 65_536;
+
+/** 显式的当前代 gemini-3* 原样保留。gemini-2.5-* 等已停用名，以及 deepseek-* 等残留，不算。 */
+function isCurrentGeminiModel(name: string): boolean {
+  return name.trim().startsWith("gemini-3");
+}
+
 export function createGeminiProvider(
   apiKey: string,
   routing: ModelRouting = loadRoutingFromEnv(),
   baseUrl: string = process.env.GEMINI_BASE_URL ??
     "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
 ): LLMProvider {
-  // 路由表里若仍是非 gemini 模型名（如沿用了 deepseek-* 默认），按档位回落到当前在线的
-  // Gemini 模型，保留分级路由，且不使用任何已停用的版本（如 gemini-1.5-*）。
+  // 与 Claude 适配相同：残留的非当前模型名按档位回落到默认，显式的当前代名称原样保留。
   const modelFor = (tier: ModelTier) => {
     const m = routing.models[tier];
-    return m.startsWith("gemini") ? m : PROVIDER_DEFAULTS.gemini[tier];
+    return isCurrentGeminiModel(m) ? m.trim() : PROVIDER_DEFAULTS.gemini[tier];
   };
 
   return {
@@ -46,6 +55,7 @@ export function createGeminiProvider(
             apiKey,
             {
               model,
+              max_tokens: MAX_OUTPUT_TOKENS,
               messages: [
                 { role: "system", content: args.system },
                 { role: "user", content: user },
