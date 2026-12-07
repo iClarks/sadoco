@@ -6,6 +6,7 @@
 import { defaultCache } from "@serwist/next/worker";
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
 import { NetworkOnly, Serwist } from "serwist";
+import { deckRequestBypassesCache } from "@/lib/sw-cache";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -23,9 +24,16 @@ const serwist = new Serwist({
   navigationPreload: true,
   runtimeCaching: [
     {
+      // 编辑页、打印页，以及已登录用户的预览/播放：响应里有答案或备注。
+      // 必须走网络，避免同一台授课设备把老师那一版缓存给学生。
+      // 匿名的 /deck/:id 与 /play 继续落到 defaultCache，离线授课不受影响。
+      matcher: ({ url, sameOrigin, request }) =>
+        sameOrigin && deckRequestBypassesCache(url.pathname, request.headers.get("cookie")),
+      handler: new NetworkOnly(),
+    },
+    {
       // 个性化首页（「我的课件」+脱敏手机号）与所有 /api：仅走网络、不写缓存，
       // 杜绝共享设备上跨会话回放登录态内容；离线时经 fallback 落到 /~offline。
-      // /deck/* 仍按默认策略缓存：课件正文按链接公开（产品决策），可离线查看与授课。
       matcher: ({ url, sameOrigin }) =>
         sameOrigin && (url.pathname === "/" || url.pathname.startsWith("/api/")),
       handler: new NetworkOnly(),
