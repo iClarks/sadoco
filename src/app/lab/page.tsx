@@ -1,7 +1,7 @@
 import AiPlayground, { type PlaygroundScript } from "@/components/interactive/AiPlayground";
 
 export const metadata = {
-  title: "言课 · 交互组件预览",
+  title: "SaDoCo · 交互组件预览",
 };
 
 // 「AI 编程 · 第 1 课」的 Aha 组件示例脚本（脚本化演示；未来由生成器产出）。
@@ -79,7 +79,7 @@ export default function LabPage() {
             margin: 0,
           }}
         >
-          言课 · 交互组件预览
+          SaDoCo · 交互组件预览
         </p>
         <h1 style={{ fontSize: 30, fontWeight: 800, margin: "10px 0 8px", color: "#1b1633" }}>
           AI 编程 · 第 1 课的「Aha」

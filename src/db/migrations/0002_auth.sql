@@ -1,4 +1,4 @@
--- 言课 · 账户体系（M5-2）。用户、短信验证码（OTP）、课件归属。
+-- SaDoCo · 账户体系（M5-2）。用户、短信验证码（OTP）、课件归属。
 -- 幂等：可重复执行。
 
 CREATE TABLE IF NOT EXISTS users (

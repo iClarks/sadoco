@@ -2,11 +2,11 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  applicationName: "言课",
-  title: "言课 · 智能课件平台",
-  description: "老师只负责提升想法，实现交给言课。一句话生成网页版课件。",
+  applicationName: "SaDoCo",
+  title: "SaDoCo · 智能课件平台",
+  description: "老师只负责提升想法，实现交给 SaDoCo。一句话生成网页版课件。",
   // app/manifest.ts 已存在，Next 自动注入 <link rel="manifest">；此处补 iOS 安装与图标。
-  appleWebApp: { capable: true, statusBarStyle: "default", title: "言课" },
+  appleWebApp: { capable: true, statusBarStyle: "default", title: "SaDoCo" },
   icons: {
     icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
     apple: [{ url: "/apple-icon-180.png", sizes: "180x180" }],

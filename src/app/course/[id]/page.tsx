@@ -13,7 +13,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { id } = await params;
   const doc = await getCourse(id).catch(() => null);
-  return { title: doc ? `${doc.title} — 言课` : "课件 — 言课" };
+  return { title: doc ? `${doc.title} — SaDoCo` : "课件 — SaDoCo" };
 }
 
 export default async function CourseSharePage({

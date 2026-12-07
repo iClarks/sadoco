@@ -1,8 +1,8 @@
 {
-  "name": "yanke",
+  "name": "sadoco",
   "version": "0.1.0",
   "private": true,
-  "description": "言课 · AI 原生智能课件平台",
+  "description": "SaDoCo · AI 原生智能课件平台",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

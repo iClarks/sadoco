@@ -59,7 +59,7 @@ describe("阿里云签名/编码", () => {
     Object.assign(process.env, {
       SMS_ACCESS_KEY: "id",
       SMS_SECRET_KEY: "secret",
-      SMS_SIGN_NAME: "言课",
+      SMS_SIGN_NAME: "SaDoCo",
       SMS_TEMPLATE_ID: "SMS_1",
     });
     let calledUrl = "";
