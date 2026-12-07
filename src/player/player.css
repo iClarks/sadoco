@@ -1,0 +1,173 @@
+/* Player chrome: backdrop + reveal.js control restyling to match the theme. */
+
+.player {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  --r-background-color: transparent;
+}
+
+/* Content marked `.fragment` (bullets, cards, timeline steps) should be fully
+   visible as soon as a slide is shown — we don't use click-to-reveal stepping
+   (see `fragments: false`). This out-specifies reveal's own `.fragment` hiding
+   without !important, so the entrance animation below can still run. */
+.player:not(.player--step) .reveal .slides section .fragment {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+/* Step mode (逐条播放): reveal's own fragment stepping takes over — give the
+   items a gentle rise as each one is clicked in. */
+.player--step .reveal .slides section .fragment {
+  transition: opacity 0.3s ease, transform 0.3s ease;
+  transform: translateY(12px);
+}
+.player--step .reveal .slides section .fragment.visible {
+  transform: none;
+}
+
+/* Entrance choreography: when a slide becomes current, its content settles in —
+   headings first, then list items / cards / steps cascade (each carries its
+   index in --i from the renderer). Pure presentation: end state is identical
+   to no animation, so measuring/fitting and printing are unaffected. */
+@media (prefers-reduced-motion: no-preference) {
+  .player .reveal .slides > section.present .s > * {
+    animation: deck-enter 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  }
+  .player .reveal .slides > section.present .s > *:nth-child(2) { animation-delay: 70ms; }
+  .player .reveal .slides > section.present .s > *:nth-child(3) { animation-delay: 140ms; }
+  .player .reveal .slides > section.present .s > *:nth-child(n + 4) { animation-delay: 200ms; }
+  /* In step mode the fragments are revealed by click — the auto-cascade would
+     override reveal's hidden state (animations beat normal declarations). */
+  .player:not(.player--step) .reveal .slides > section.present .fragment {
+    animation: deck-enter 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+    animation-delay: calc(180ms + var(--i, 0) * 70ms);
+  }
+}
+@keyframes deck-enter {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+.player__bg {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  z-index: 0;
+}
+
+.player .reveal {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+}
+.player .reveal-viewport {
+  background: transparent;
+}
+
+/* Navigation arrows */
+.player .reveal .controls {
+  color: var(--accent);
+  right: 18px;
+  bottom: 18px;
+}
+.player .reveal .controls button::after,
+.player .reveal .controls button::before {
+  opacity: 0.85;
+}
+
+/* Progress bar */
+.player .reveal .progress {
+  color: var(--accent2);
+  height: 5px;
+}
+
+/* Slide number pill */
+.player .reveal .slide-number {
+  right: 16px;
+  bottom: 16px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  background: color-mix(in srgb, var(--fg-strong) 12%, transparent);
+  color: var(--fg);
+  backdrop-filter: blur(6px);
+}
+
+/* Overview mode tint */
+.player .reveal.overview .slides section {
+  outline: 1px solid var(--card-border);
+}
+
+/* Print / export to PDF: lay every slide out one per page. */
+@media print {
+  @page { size: 1280px 720px; margin: 0; }
+  /* reveal (embedded: false) pins <html> to 100dvh with overflow: hidden, and
+     the viewer shell is position: fixed — either one makes Chrome print a
+     single page (a hidden-overflow root is *the* classic print bug). Undo both. */
+  html.reveal-full-page, html.reveal-full-page body {
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .viewer { position: static !important; }
+  .viewer__mount { position: static !important; inset: auto !important; }
+  /* The app shell centers `.view` at max-width 1120px with side padding. In
+     print that leaves the 1280px slides offset by ~120px, the page overflows
+     and Chrome shrinks every page to ~0.63 to fit — let the shell span the page. */
+  .view { max-width: none !important; width: 1280px !important; margin: 0 !important; padding: 0 !important; }
+  html, body { background: #fff !important; }
+  /* .aria-status is reveal's 1px live region pinned below the last slide — it
+     alone pushed the document 1px past the last page and printed a blank 35th. */
+  .appbar, .viewer__bar, .viewer__notes, .viewer__help, .rotate-hint, .toast,
+  .reveal .controls, .reveal .progress, .reveal .slide-number, .reveal .backgrounds, .reveal .aria-status {
+    display: none !important;
+  }
+  /* Chrome skips backgrounds by default; 5 of 7 themes are dark-on-dark, which
+     would otherwise print as near-blank white pages. Force colors through. */
+  .player, .player * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    /* A slide mid-entrance would print half-faded — freeze at the end state. */
+    animation: none !important;
+  }
+  .player {
+    position: static !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .player .reveal,
+  .player .reveal .slides {
+    position: static !important;
+    transform: none !important;
+    left: 0 !important; top: 0 !important;
+    width: 1280px !important; height: auto !important;
+    overflow: visible !important;
+  }
+  .player .reveal .slides > section {
+    display: block !important;
+    position: relative !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    width: 1280px !important;
+    height: 720px !important;
+    transform: none !important;
+    left: 0 !important; top: 0 !important;
+    margin: 0 !important;
+    background: var(--bg);
+    page-break-after: always;
+    break-after: page;
+    overflow: hidden;
+  }
+  /* No page break after the last slide — it used to print a trailing blank page. */
+  .player .reveal .slides > section:last-of-type {
+    page-break-after: auto;
+    break-after: auto;
+  }
+  .player .reveal .slides > section .fragment {
+    opacity: 1 !important;
+    visibility: visible !important;
+    transform: none !important;
+  }
+}

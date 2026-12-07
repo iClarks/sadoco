@@ -1,44 +1,14 @@
-# dependencies
-/node_modules
-/.pnp
-.pnp.*
-
-# next.js
-/.next/
-/out/
-next-env.d.ts
-
-# serwist（构建期生成的 Service Worker）
-/public/sw.js
-/public/sw.js.map
-/public/swe-worker-*.js
-/public/swe-worker-*.js.map
-
-# production
-/build
-
-# env
+node_modules
+dist
 .env
-.env*.local
-
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# typescript / cache
+.env.*
+!.env.example
+dist-ssr
 *.tsbuildinfo
-
-# testing
-/coverage
-
-# os / editor
+*.local
 .DS_Store
-*.pem
-.vscode/*
-!.vscode/extensions.json
-.idea
+dev.log
+.vite
 
-# uploads / local object storage
-/.minio
-/uploads
+# eval runs (commit baselines deliberately)
+scripts/eval/results/

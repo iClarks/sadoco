@@ -1,0 +1,693 @@
+/* ============================================================
+   Slide layout system.  Colors come from themes.css via CSS
+   variables set on the `.theme-*` player root; this file only
+   defines structure, typography and spacing on a 1280×720 canvas.
+   ============================================================ */
+
+.reveal.deck {
+  font-family: var(--font-body);
+  color: var(--fg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.reveal.deck .slides {
+  text-align: left;
+}
+
+.reveal.deck .deck-slide {
+  width: 100%;
+  height: 100%;
+  padding: 64px 92px;
+  box-sizing: border-box;
+  overflow: hidden;
+  /* NOTE: do NOT set `position: relative` here — it would out-specify reveal.js's
+     own `position: absolute` on slide sections, breaking slide stacking (later
+     slides flow off-screen). Both the player (reveal) and previews (.thumb CSS)
+     already make the section `position: absolute`, which anchors .deck-slide__bg. */
+}
+
+/* Subtle, content-related background image with a theme-tinted scrim. Two
+   layers keep text legible on light + dark themes while giving a more
+   "designed" look than a flat wash: a base tint everywhere, plus an extra
+   tint that fades out toward the far edge so the image reads a little more
+   where there's no text. */
+.reveal.deck .deck-slide__bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-size: cover;
+  background-position: center;
+  pointer-events: none;
+}
+.reveal.deck .deck-slide__bg::before,
+.reveal.deck .deck-slide__bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+/* Base tint everywhere (theme-appropriate, keeps light+dark legible). */
+.reveal.deck .deck-slide__bg::before {
+  background: var(--bg);
+  opacity: 0.6;
+}
+/* Directional extra tint: opaque behind the content (upper-left), fading toward
+   the far bottom-right corner where the photo is allowed to show through more —
+   a cleaner, editorial look than a flat wash. */
+.reveal.deck .deck-slide__bg::after {
+  background: var(--bg);
+  opacity: 0.62;
+  -webkit-mask-image: linear-gradient(115deg, #000 34%, transparent 104%);
+  mask-image: linear-gradient(115deg, #000 34%, transparent 104%);
+}
+/* Generated abstract backgrounds are built from the theme's own colors and stay
+   subtle, so they need only a light readability tint (a full scrim would wash
+   the pattern out into the flat theme backdrop). */
+.reveal.deck .deck-slide__bg--gen::before { opacity: 0.28; }
+.reveal.deck .deck-slide__bg--gen::after { opacity: 0.22; }
+
+/* Hero pages (cover / section dividers / closing): let the photo actually show.
+   The default double scrim leaves ~15% of the image visible — fine behind body
+   text, lifeless on a title page. These pages have little text, protected by
+   the directional tint, so the photo can carry the composition. Abstract
+   patterns keep their own lighter tint (see --gen above). */
+.reveal.deck .deck-slide[data-layout='cover'] .deck-slide__bg:not(.deck-slide__bg--gen)::before,
+.reveal.deck .deck-slide[data-layout='section'] .deck-slide__bg:not(.deck-slide__bg--gen)::before,
+.reveal.deck .deck-slide[data-layout='end'] .deck-slide__bg:not(.deck-slide__bg--gen)::before {
+  opacity: 0.3;
+}
+.reveal.deck .deck-slide[data-layout='cover'] .deck-slide__bg:not(.deck-slide__bg--gen)::after,
+.reveal.deck .deck-slide[data-layout='section'] .deck-slide__bg:not(.deck-slide__bg--gen)::after,
+.reveal.deck .deck-slide[data-layout='end'] .deck-slide__bg:not(.deck-slide__bg--gen)::after {
+  opacity: 0.52;
+}
+
+/* Keep all slide content above the background layer. */
+.reveal.deck .deck-slide > .s { position: relative; z-index: 1; }
+
+/* Giant ghost part number on section-divider pages — sits behind the content,
+   bleeding off the bottom-right corner (the slide's overflow:hidden clips it). */
+.reveal.deck .deck-slide__ghost {
+  position: absolute;
+  right: 28px;
+  bottom: -70px;
+  z-index: 0;
+  font-family: var(--font-display);
+  font-size: 400px;
+  font-weight: 850;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  color: color-mix(in srgb, var(--accent) 15%, transparent);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Smart emphasis: the model is told to **bold** 1-2 keywords per page — light
+   them up in the accent, with a soft highlighter wash. Scoped to body-text
+   containers (titles are already heavy; .s-big__value is gradient-clipped). */
+.reveal.deck .s-list__text strong,
+.reveal.deck .s-cmp__points strong,
+.reveal.deck .s-tl__label strong,
+.reveal.deck .s-tl__text strong,
+.reveal.deck .s-prose strong,
+.reveal.deck .s-col strong,
+.reveal.deck .s-quote__text strong,
+.reveal.deck .s-big__caption strong,
+.reveal.deck .s-cover__subtitle strong,
+.reveal.deck .s-section__subtitle strong,
+.reveal.deck .s-end__subtitle strong {
+  color: var(--accent2);
+  font-weight: 700;
+  background: linear-gradient(transparent 64%, color-mix(in srgb, var(--accent2) 24%, transparent) 0);
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+/* Photo attribution caption (Unsplash/Pexels/CC). Small + subtle, bottom-left
+   corner where the scrim is most opaque so it stays legible. */
+.reveal.deck .deck-slide__credit {
+  position: absolute;
+  left: 20px;
+  bottom: 14px;
+  z-index: 2;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--muted);
+  opacity: 0.62;
+  letter-spacing: 0.02em;
+}
+.reveal.deck .deck-slide__credit a { color: inherit; border: none; text-decoration: none; }
+.reveal.deck .deck-slide__credit a:hover { opacity: 1; text-decoration: underline; }
+
+/* Chapter label (top-right) + page number (bottom-right). Baked into each slide
+   so they also appear in print/PDF. */
+.reveal.deck .deck-slide__section {
+  position: absolute;
+  top: 30px;
+  right: 92px;
+  z-index: 2;
+  max-width: 46%;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  opacity: 0.85;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reveal.deck .deck-slide__pagenum {
+  position: absolute;
+  bottom: 26px;
+  right: 92px;
+  z-index: 2;
+  font-size: 15px;
+  color: var(--muted);
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+/* Branding: logo mark (top-left) + presenter · org · date (cover / end). */
+.reveal.deck .deck-slide__logo {
+  position: absolute;
+  top: 26px;
+  left: 92px;
+  z-index: 2;
+  height: 34px;
+  max-width: 200px;
+  object-fit: contain;
+  opacity: 0.92;
+}
+/* Closing-page recap: what we covered, as subtle pills above the brand line. */
+.reveal.deck .deck-slide__recap {
+  position: absolute;
+  left: 92px;
+  right: 92px;
+  bottom: 96px;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.reveal.deck .deck-slide__recap span {
+  font-size: 17px;
+  color: var(--muted);
+  border: 1px solid var(--card-border);
+  background: var(--card);
+  border-radius: 999px;
+  padding: 7px 18px;
+  max-width: 30ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reveal.deck .deck-slide__brand {
+  position: absolute;
+  bottom: 40px;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 20px;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+/* On the cover the content is left-aligned — the byline joins its column. */
+.reveal.deck .deck-slide[data-layout='cover'] .deck-slide__brand {
+  text-align: left;
+  padding-left: 92px;
+}
+/* On the cover/end the brand line sits centered; nudge cover content up a touch
+   so they don't crowd. */
+.reveal.deck .deck-slide[data-layout='cover'] .s,
+.reveal.deck .deck-slide[data-layout='end'] .s { padding-bottom: 40px; }
+
+/* The inner wrapper fills the slide and arranges content. */
+.reveal.deck .s {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 100%;
+  gap: 18px;
+}
+
+/* ---- shared atoms ---- */
+.reveal.deck .s-eyebrow {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  text-transform: uppercase;
+}
+.reveal.deck .s-eyebrow::before {
+  content: '';
+  width: 30px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--accent-grad);
+}
+
+.reveal.deck .s-title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 54px;
+  line-height: 1.18;
+  letter-spacing: -0.01em;
+  margin: 0;
+  color: var(--fg-strong);
+  position: relative;
+  padding-bottom: 18px;
+}
+.reveal.deck .s-title::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 76px;
+  height: 5px;
+  border-radius: 5px;
+  background: var(--accent-grad);
+}
+
+.reveal.deck .s-prose {
+  font-size: 30px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.reveal.deck .s-prose p { margin: 0 0 0.5em; }
+.reveal.deck .s-prose strong { color: var(--fg-strong); font-weight: 700; }
+.reveal.deck .s-prose code,
+.reveal.deck .s-list code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background: var(--code-inline-bg);
+  color: var(--accent);
+  padding: 0.08em 0.4em;
+  border-radius: 6px;
+}
+.reveal.deck a { color: var(--accent); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.reveal.deck mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--fg-strong); border-radius: 4px; padding: 0 0.2em; }
+
+/* ---- bullet list ---- */
+.reveal.deck .s-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.reveal.deck .s-list__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+  font-size: 31px;
+  line-height: 1.42;
+  color: var(--fg);
+}
+/* Semantic per-bullet icon (LLM-picked); falls back to the diamond mark. */
+.reveal.deck .s-list__icon {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin-top: 0.22em;
+  color: var(--accent);
+}
+.reveal.deck .s-list__icon svg { width: 100%; height: 100%; display: block; }
+.reveal.deck .s-list__mark {
+  flex: none;
+  margin-top: 0.5em;
+  width: 15px;
+  height: 15px;
+  border-radius: 5px;
+  background: var(--accent-grad);
+  transform: rotate(45deg);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.reveal.deck .s-list__text { flex: 1; }
+
+/* ---- cover ---- */
+.reveal.deck .s-cover { justify-content: center; gap: 26px; position: relative; }
+.reveal.deck .s-cover__glow {
+  position: absolute;
+  inset: -20% -10% auto auto;
+  width: 620px;
+  height: 620px;
+  border-radius: 50%;
+  background: var(--accent-grad);
+  filter: blur(120px);
+  opacity: 0.35;
+  z-index: 0;
+}
+.reveal.deck .s-cover > *:not(.s-cover__glow) { position: relative; z-index: 1; }
+.reveal.deck .s-cover__title {
+  font-family: var(--font-display);
+  font-weight: 850;
+  font-size: 88px;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  margin: 0;
+  color: var(--fg-strong);
+  max-width: 20ch;
+}
+.reveal.deck .s-cover__subtitle {
+  font-size: 34px;
+  line-height: 1.45;
+  color: var(--muted);
+  margin: 0;
+  max-width: 30ch;
+}
+.reveal.deck .s-cover__rule {
+  width: 120px;
+  height: 6px;
+  border-radius: 6px;
+  background: var(--accent-grad);
+  margin-top: 8px;
+}
+
+/* ---- section divider ---- */
+.reveal.deck .s-section { justify-content: center; align-items: flex-start; gap: 20px; }
+.reveal.deck .s-section__title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 70px;
+  line-height: 1.14;
+  letter-spacing: -0.01em;
+  margin: 0;
+  color: var(--fg-strong);
+}
+.reveal.deck .s-section__subtitle { font-size: 32px; color: var(--muted); margin: 0; max-width: 32ch; }
+
+/* ---- two column ---- */
+.reveal.deck .s-two__cols {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 44px;
+  margin-top: 16px;
+}
+.reveal.deck .s-col { display: flex; flex-direction: column; gap: 14px; }
+.reveal.deck .s-col__heading {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 700;
+  color: var(--accent);
+  margin: 0;
+}
+.reveal.deck .s-two__divider { width: 2px; background: var(--rule); border-radius: 2px; }
+.reveal.deck .s-col .s-list { gap: 14px; }
+.reveal.deck .s-col .s-list__item { font-size: 27px; }
+
+/* ---- big number ---- */
+.reveal.deck .s-big { justify-content: center; align-items: center; text-align: center; gap: 12px; }
+.reveal.deck .s-big__value {
+  font-family: var(--font-display);
+  font-weight: 850;
+  font-size: 150px;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  max-width: 100%;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  background: var(--accent-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.reveal.deck .s-big__caption { font-size: 34px; color: var(--muted); max-width: 24ch; }
+
+/* ---- stats (multi-number dashboard) ---- */
+.reveal.deck .s-stats__grid {
+  display: grid;
+  grid-template-columns: repeat(var(--stat-count, 3), 1fr);
+  gap: 26px;
+  margin-top: 16px;
+}
+.reveal.deck .s-stat {
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  border-radius: 20px;
+  padding: 34px 26px 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.reveal.deck .s-stat__value {
+  font-family: var(--font-display);
+  font-weight: 850;
+  font-size: 76px;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  word-break: keep-all;
+  background: var(--accent-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.reveal.deck .s-stat__label { font-size: 24px; line-height: 1.4; color: var(--muted); }
+
+/* ---- quote ---- */
+.reveal.deck .s-quote { justify-content: center; gap: 20px; position: relative; }
+.reveal.deck .s-quote__mark {
+  font-family: var(--font-serif);
+  font-size: 200px;
+  line-height: 0.5;
+  color: var(--accent);
+  opacity: 0.28;
+  height: 60px;
+}
+.reveal.deck .s-quote__text {
+  font-family: var(--font-serif);
+  font-size: 52px;
+  line-height: 1.32;
+  font-style: italic;
+  color: var(--fg-strong);
+  margin: 0;
+  max-width: 24ch;
+  border: none;
+}
+.reveal.deck .s-quote__author { font-size: 30px; color: var(--accent); font-weight: 600; }
+
+/* ---- comparison ---- */
+.reveal.deck .s-compare__grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cmp-count, 2), 1fr);
+  gap: 28px;
+  margin-top: 18px;
+}
+.reveal.deck .s-cmp {
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  border-radius: 20px;
+  padding: 30px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  backdrop-filter: blur(6px);
+}
+.reveal.deck .s-cmp--positive {
+  border-top: 5px solid var(--pos);
+  border-color: color-mix(in srgb, var(--pos) 36%, var(--card-border)) ;
+  border-top-color: var(--pos);
+  background: color-mix(in srgb, var(--pos) 6%, var(--card));
+}
+.reveal.deck .s-cmp--negative {
+  border-top: 5px solid var(--neg);
+  border-color: color-mix(in srgb, var(--neg) 36%, var(--card-border));
+  border-top-color: var(--neg);
+  background: color-mix(in srgb, var(--neg) 6%, var(--card));
+}
+.reveal.deck .s-cmp--neutral { border-top: 5px solid var(--accent); }
+.reveal.deck .s-cmp--positive .s-cmp__points li::before { background: var(--pos); }
+.reveal.deck .s-cmp--negative .s-cmp__points li::before { background: var(--neg); }
+.reveal.deck .s-cmp__heading { font-family: var(--font-display); font-size: 30px; font-weight: 700; margin: 0; color: var(--fg-strong); }
+.reveal.deck .s-cmp__points { margin: 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.reveal.deck .s-cmp__points li {
+  font-size: 25px;
+  line-height: 1.4;
+  color: var(--muted);
+  padding-left: 30px;
+  position: relative;
+}
+.reveal.deck .s-cmp__points li::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 0.55em;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* ---- timeline ---- */
+.reveal.deck .s-tl { list-style: none; margin: 18px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; position: relative; }
+.reveal.deck .s-tl__item { display: flex; gap: 26px; padding-bottom: 26px; position: relative; }
+.reveal.deck .s-tl__item:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 24px;
+  top: 50px;
+  bottom: -4px;
+  width: 2px;
+  background: var(--rule);
+}
+/* Horizontal band for short flows (3-5 terse steps). */
+.reveal.deck .s-tl--h {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0;
+  margin-top: 40px;
+}
+.reveal.deck .s-tl--h .s-tl__item {
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+  padding: 0 14px;
+}
+/* Connector runs horizontally between node centers. */
+.reveal.deck .s-tl--h .s-tl__item:not(:last-child)::before {
+  left: calc(50% + 34px);
+  right: calc(-50% + 34px);
+  top: 24px;
+  bottom: auto;
+  width: auto;
+  height: 2px;
+}
+.reveal.deck .s-tl--h .s-tl__body { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.reveal.deck .s-tl--h .s-tl__label { font-size: 27px; }
+.reveal.deck .s-tl--h .s-tl__text { font-size: 21px; }
+
+.reveal.deck .s-tl__node {
+  flex: none;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: var(--accent-grad);
+  color: #fff;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 24px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.reveal.deck .s-tl__body { padding-top: 4px; }
+.reveal.deck .s-tl__label { font-family: var(--font-display); font-size: 30px; font-weight: 700; color: var(--fg-strong); }
+.reveal.deck .s-tl__text { font-size: 25px; color: var(--muted); line-height: 1.4; margin-top: 4px; }
+
+/* ---- code ---- */
+.reveal.deck .s-code { gap: 22px; }
+.reveal.deck .s-code__frame {
+  background: var(--code-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+.reveal.deck .s-code__bar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 14px 20px;
+  background: color-mix(in srgb, var(--code-bg) 80%, #000 20%);
+  border-bottom: 1px solid var(--card-border);
+}
+.reveal.deck .s-code__bar i { width: 13px; height: 13px; border-radius: 50%; background: #ff5f57; display: block; }
+.reveal.deck .s-code__bar i:nth-child(2) { background: #febc2e; }
+.reveal.deck .s-code__bar i:nth-child(3) { background: #28c840; }
+.reveal.deck .s-code__lang {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 18px;
+  color: var(--muted);
+  letter-spacing: 0.05em;
+}
+.reveal.deck .s-code__block {
+  margin: 0;
+  padding: 26px 28px;
+  font-family: var(--font-mono);
+  font-size: 24px;
+  line-height: 1.55;
+  color: var(--code-fg);
+  overflow: auto;
+  max-height: 460px;
+  box-shadow: none;
+  background: none;
+  width: auto;
+}
+.reveal.deck .s-code__block code { white-space: pre; }
+/* Syntax token colors (code panes are dark across all themes). */
+.reveal.deck .s-code__block .tok-kw { color: #c792ea; }
+.reveal.deck .s-code__block .tok-str { color: #a5d6a7; }
+.reveal.deck .s-code__block .tok-num { color: #f78c6c; }
+.reveal.deck .s-code__block .tok-fn { color: #82aaff; }
+.reveal.deck .s-code__block .tok-com { color: #697098; font-style: italic; }
+
+/* ---- image + text (CSS art visual) ---- */
+.reveal.deck .s-imgtext { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 56px; align-items: center; }
+.reveal.deck .s-imgtext__visual {
+  position: relative;
+  height: 460px;
+  border-radius: 26px;
+  overflow: hidden;
+  background: var(--card);
+  border: 1px solid var(--card-border);
+}
+/* Real photo (or generated pattern) filling the visual frame — used whenever
+   the slide has a resolved background image; the CSS blobs are the fallback. */
+.reveal.deck .s-imgtext__photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.reveal.deck .s-imgtext__visual .blob { position: absolute; border-radius: 50%; filter: blur(30px); opacity: 0.8; }
+.reveal.deck .blob-a { width: 320px; height: 320px; left: -40px; top: -40px; background: var(--accent); opacity: 0.7; }
+.reveal.deck .blob-b { width: 260px; height: 260px; right: -30px; bottom: -20px; background: var(--accent2); opacity: 0.6; }
+.reveal.deck .blob-c { width: 180px; height: 180px; left: 40%; top: 40%; background: var(--fg-strong); opacity: 0.14; }
+.reveal.deck .s-imgtext__body { display: flex; flex-direction: column; gap: 16px; }
+
+/* ---- end ---- */
+.reveal.deck .s-end { justify-content: center; align-items: center; text-align: center; gap: 22px; }
+.reveal.deck .s-end__mark {
+  width: 70px;
+  height: 70px;
+  border-radius: 20px;
+  background: var(--accent-grad);
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--accent) 45%, transparent);
+  transform: rotate(45deg);
+}
+.reveal.deck .s-end__title { font-family: var(--font-display); font-weight: 800; font-size: 64px; margin: 0; color: var(--fg-strong); }
+.reveal.deck .s-end__subtitle { font-size: 30px; color: var(--muted); margin: 0; }
+
+/* Responsive nudge for narrow phones in the scaled canvas */
+@media (max-width: 640px) {
+  .reveal.deck .deck-slide { padding: 40px 44px; }
+}
+
+/* Balanced line breaks + safe wrapping for headings (paired with JS shrink-to-fit) */
+.reveal.deck .s-cover__title,
+.reveal.deck .s-cover__subtitle,
+.reveal.deck .s-section__title,
+.reveal.deck .s-section__subtitle,
+.reveal.deck .s-title,
+.reveal.deck .s-end__title,
+.reveal.deck .s-end__subtitle,
+.reveal.deck .s-big__caption,
+.reveal.deck .s-quote__text {
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
