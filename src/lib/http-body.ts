@@ -23,6 +23,7 @@ export const JSON_LIMIT = {
   coursePlan: 16 * 1024,
   courseScene: 64 * 1024,
   courseSave: 512 * 1024,
+  quiz: 1024,
   import: 26 * 1024 * 1024,
 } as const;
 

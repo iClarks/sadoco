@@ -8,22 +8,72 @@
 import { useCallback, useEffect, useState } from "react";
 import AiPlayground from "@/components/interactive/AiPlayground";
 import type { CourseSlide } from "@/course/schema";
+import type { PlayerSlide } from "@/course/share";
 import styles from "./CoursePlayer.module.css";
 
 export type Slide = CourseSlide;
 
 const LETTERS = ["A", "B", "C", "D", "E"];
 
-function QuizSlide({ slide }: { slide: Extract<Slide, { kind: "quiz" }> }) {
+function QuizSlide({
+  slide,
+  courseId,
+  index,
+}: {
+  slide: Extract<PlayerSlide, { kind: "quiz" }>;
+  courseId?: string;
+  index: number;
+}) {
   const [picked, setPicked] = useState<number | null>(null);
+  const [answer, setAnswer] = useState<number | null>(typeof slide.answer === "number" ? slide.answer : null);
+  const [explain, setExplain] = useState<string | null>(slide.explain ?? null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const choose = async (choice: number) => {
+    if (picked !== null || pending) return;
+    if (answer !== null) {
+      setPicked(choice);
+      return;
+    }
+    if (!courseId) {
+      setPicked(choice);
+      return;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/course/${encodeURIComponent(courseId)}/quiz`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ index, choice }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+        answer?: number;
+        explain?: string;
+      } | null;
+      if (!res.ok || typeof data?.answer !== "number") {
+        throw new Error(data?.error || "暂时无法核对答案");
+      }
+      setAnswer(data.answer);
+      setExplain(typeof data.explain === "string" ? data.explain : null);
+      setPicked(choice);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "暂时无法核对答案");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const revealed = picked !== null && answer !== null;
   return (
     <div className={styles.quiz}>
       <p className={styles.eyebrow}>{slide.eyebrow}</p>
       <h2 className={styles.h2}>{slide.title}</h2>
       <div className={styles.opts}>
         {slide.options.map((opt, i) => {
-          const revealed = picked !== null;
-          const isAnswer = i === slide.answer;
+          const isAnswer = revealed && i === answer;
           const cls = revealed
             ? isAnswer
               ? styles.optCorrect
@@ -35,21 +85,30 @@ function QuizSlide({ slide }: { slide: Extract<Slide, { kind: "quiz" }> }) {
             <button
               key={i}
               className={`${styles.opt} ${cls}`}
-              disabled={revealed}
-              onClick={() => setPicked(i)}
+              disabled={revealed || pending}
+              onClick={() => void choose(i)}
             >
-              <span className={styles.optTag}>{revealed && isAnswer ? "✓" : LETTERS[i]}</span>
+              <span className={styles.optTag}>{isAnswer ? "✓" : LETTERS[i]}</span>
               {opt}
             </button>
           );
         })}
       </div>
-      {picked !== null && <div className={styles.explain}>{slide.explain}</div>}
+      {revealed && explain && <div className={styles.explain}>{explain}</div>}
+      {error && <div className={styles.explain}>{error}</div>}
     </div>
   );
 }
 
-function SlideView({ slide }: { slide: Slide }) {
+function SlideView({
+  slide,
+  courseId,
+  index,
+}: {
+  slide: PlayerSlide;
+  courseId?: string;
+  index: number;
+}) {
   switch (slide.kind) {
     case "cover":
       return (
@@ -99,7 +158,7 @@ function SlideView({ slide }: { slide: Slide }) {
         </>
       );
     case "quiz":
-      return <QuizSlide slide={slide} />;
+      return <QuizSlide slide={slide} courseId={courseId} index={index} />;
     case "summary":
       return (
         <>
@@ -121,7 +180,13 @@ function SlideView({ slide }: { slide: Slide }) {
   }
 }
 
-export default function CoursePlayer({ slides }: { slides: Slide[] }) {
+export default function CoursePlayer({
+  slides,
+  courseId,
+}: {
+  slides: PlayerSlide[];
+  courseId?: string;
+}) {
   const total = slides.length;
   const [{ i, dir }, setS] = useState<{ i: number; dir: "next" | "prev" }>({ i: 0, dir: "next" });
 
@@ -173,7 +238,7 @@ export default function CoursePlayer({ slides }: { slides: Slide[] }) {
           slides[i].kind === "playground" ? styles.slideTall : ""
         }`}
       >
-        <SlideView slide={slides[i]} />
+        <SlideView slide={slides[i]} courseId={courseId} index={i} />
       </div>
 
       <div className={styles.nav}>
