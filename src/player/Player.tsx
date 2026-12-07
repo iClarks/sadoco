@@ -16,6 +16,8 @@ export interface PlayerProps {
   themeVars: CSSProperties;
   slides: React.ReactNode[];
   notes: (string | undefined)[];
+  /** 只有课件所有者能看到并切换备注。缺省关闭，避免漏传时把讲解稿露给学生。 */
+  notesEnabled?: boolean;
   sectionTitles: string[];
   /** 校徽/个人标识（来自 deck.theme.logoUrl） */
   logoUrl?: string;
@@ -41,6 +43,7 @@ export function Player({
   themeVars,
   slides,
   notes,
+  notesEnabled = false,
   sectionTitles,
   logoUrl,
 }: PlayerProps) {
@@ -93,7 +96,7 @@ export function Player({
           break;
         case "n":
         case "N":
-          setNotesOpen((v) => !v);
+          if (notesEnabled) setNotesOpen((v) => !v);
           break;
         case "f":
         case "F":
@@ -103,7 +106,7 @@ export function Player({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [next, prev, total, toggleFullscreen]);
+  }, [next, prev, total, toggleFullscreen, notesEnabled]);
 
   // 计时
   useEffect(() => {
@@ -178,13 +181,15 @@ export function Player({
         >
           {running ? "⏱" : "▶"} {fmt(seconds)}
         </button>
-        <button
-          onClick={() => setNotesOpen((v) => !v)}
-          className={`rounded px-2 py-1 hover:bg-white/10 ${notesOpen ? "bg-white/15" : ""}`}
-          aria-pressed={notesOpen}
-        >
-          备注
-        </button>
+        {notesEnabled && (
+          <button
+            onClick={() => setNotesOpen((v) => !v)}
+            className={`rounded px-2 py-1 hover:bg-white/10 ${notesOpen ? "bg-white/15" : ""}`}
+            aria-pressed={notesOpen}
+          >
+            备注
+          </button>
+        )}
         <button onClick={toggleFullscreen} className="rounded px-2 py-1 hover:bg-white/10">
           {isFullscreen ? "退出全屏" : "全屏"}
         </button>
@@ -217,7 +222,7 @@ export function Player({
       </main>
 
       {/* 演讲者备注 */}
-      {notesOpen && (
+      {notesEnabled && notesOpen && (
         <section className="border-t border-white/10 bg-neutral-800 px-4 py-3 text-sm text-white/80">
           <span className="mr-2 font-medium text-white/60">演讲者备注</span>
           {note || <span className="text-white/40">（本页无备注）</span>}

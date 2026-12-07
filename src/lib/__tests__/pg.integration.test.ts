@@ -23,6 +23,9 @@ import {
   verifyOtp,
 } from "@/lib/user-store";
 import { getPool } from "@/lib/db";
+import { synthCoursePlan, synthCourseScene } from "@/course/mock";
+import { courseDocSchema } from "@/course/schema";
+import { listCourses, newCourseId, saveCourse } from "@/lib/course-store";
 
 const TEST_OWNER = "u_test_owner";
 
@@ -33,6 +36,7 @@ function makeDeck(id: string, overrides: Partial<Deck> = {}): Deck {
 const createdDecks: string[] = [];
 const createdAssets: string[] = [];
 const createdPhones: string[] = [];
+const createdCourses: string[] = [];
 
 describe.skipIf(!process.env.DATABASE_URL)("PostgreSQL 持久化", () => {
   afterAll(async () => {
@@ -46,6 +50,9 @@ describe.skipIf(!process.env.DATABASE_URL)("PostgreSQL 持久化", () => {
     if (createdPhones.length) {
       await pool.query("DELETE FROM users WHERE phone = ANY($1)", [createdPhones]);
       await pool.query("DELETE FROM otp_codes WHERE phone = ANY($1)", [createdPhones]);
+    }
+    if (createdCourses.length) {
+      await pool.query("DELETE FROM courses WHERE id = ANY($1)", [createdCourses]);
     }
     await pool.end();
   });
@@ -133,6 +140,24 @@ describe.skipIf(!process.env.DATABASE_URL)("PostgreSQL 持久化", () => {
     expect(await verifyOtp(phone, "000000" === code ? "111111" : "000000")).toBe(false); // 错误码
     expect(await verifyOtp(phone, code)).toBe(true); // 正确码
     expect(await verifyOtp(phone, code)).toBe(false); // 已消费
+  });
+
+  it("saveCourse → listCourses：只列出该用户的网页课件", async () => {
+    const sentence = "给小学生讲水的循环";
+    const plan = synthCoursePlan(sentence);
+    const id = newCourseId();
+    createdCourses.push(id);
+    const doc = courseDocSchema.parse({
+      id,
+      title: plan.title,
+      theme: "dark",
+      slides: plan.scenes.map((_, i) => synthCourseScene(sentence, plan, i)),
+      createdAt: "2026-06-01T00:00:00.000Z",
+    });
+    await saveCourse(doc, { ownerId: TEST_OWNER });
+    const list = await listCourses(TEST_OWNER);
+    expect(list.some((c) => c.id === id && c.title === plan.title)).toBe(true);
+    expect((await listCourses("u_nobody_courses")).some((c) => c.id === id)).toBe(false);
   });
 
   it("putAsset → getAsset：BYTEA 二进制原样往返（含 0x00），重复 put 不报错", async () => {

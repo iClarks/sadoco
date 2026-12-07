@@ -9,6 +9,34 @@ import { getPool, usePostgres } from "./db";
 
 const mem = new Map<string, { doc: CourseDoc; ownerId: string | null }>();
 
+export interface CourseSummary {
+  id: string;
+  title: string;
+  createdAt: string;
+}
+
+/** 列出某用户的网页课件（「我的课件」）。与 decks 一样按所有者过滤，上限 200。 */
+export async function listCourses(ownerId: string): Promise<CourseSummary[]> {
+  if (usePostgres) {
+    const { rows } = await getPool().query(
+      `SELECT id, title, created_at FROM courses
+         WHERE owner_id = $1 ORDER BY created_at DESC, id DESC LIMIT 200`,
+      [ownerId],
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      title: r.title,
+      createdAt: new Date(r.created_at).toISOString(),
+    }));
+  }
+  return [...mem.values()]
+    .filter((r) => r.ownerId === ownerId)
+    .map((r) => r.doc)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+    .slice(0, 200)
+    .map((d) => ({ id: d.id, title: d.title, createdAt: d.createdAt }));
+}
+
 export async function getCourse(id: string): Promise<CourseDoc | null> {
   if (usePostgres) {
     const { rows } = await getPool().query(`SELECT data FROM courses WHERE id = $1`, [id]);

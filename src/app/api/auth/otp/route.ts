@@ -3,6 +3,7 @@ import { normalizePhone } from "@/auth/phone";
 import { generateOtpCode, saveOtp } from "@/lib/user-store";
 import { getOtpSender, otpDeliveryIsMock, otpAllowMock } from "@/auth/otp";
 import { errorResponse } from "@/lib/api-error";
+import { JSON_LIMIT, PayloadTooLargeError, readJson } from "@/lib/http-body";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -11,7 +12,10 @@ export const dynamic = "force-dynamic";
 /** 下发登录验证码。双桶限流：按手机号（防轰炸）+ 按客户端。 */
 export async function POST(req: Request) {
   try {
-    const body = (await req.json().catch(() => null)) as { phone?: unknown } | null;
+    const body = (await readJson(req, JSON_LIMIT.otp).catch((e) => {
+      if (e instanceof PayloadTooLargeError) throw e;
+      return null;
+    })) as { phone?: unknown } | null;
     const phone = normalizePhone(String(body?.phone ?? ""));
     if (!phone) {
       return NextResponse.json({ error: "请输入有效的手机号" }, { status: 400 });

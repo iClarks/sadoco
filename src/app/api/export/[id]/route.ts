@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { chromium, type Browser } from "playwright-core";
 import { getDeckRecord } from "@/lib/deck-store";
 import { errorResponse } from "@/lib/api-error";
+import { viewerCanSeeAnswers } from "@/lib/deck-access";
+import { buildPrintPath } from "@/lib/print-grant";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { auth } from "@/auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -57,25 +60,31 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       );
     }
 
+    const session = await auth();
+    const full = viewerCanSeeAnswers(session?.user?.id, rec.ownerId);
     // 全局并发闸：超过上限直接快速失败，不排队堆积。
     if (!tryAcquire()) {
       return NextResponse.json({ error: "导出服务繁忙，请稍后再试" }, { status: 503 });
     }
 
-    const reqUrl = new URL(req.url);
-    // 服务端渲染打印页：默认走本机回环 http（打印页由同一进程提供）。
-    // 不用请求 origin——反代/容器后它可能是 https://0.0.0.0:$PORT 这类不可达地址
-    // （TLS 在边缘终止，回访会 ERR_SSL_PROTOCOL_ERROR / hairpin 失败）。回环还顺手消了 Host 头注入的 SSRF 面。
-    // 需指向其他渲染服务时用 EXPORT_ORIGIN 覆盖。
-    const origin = process.env.EXPORT_ORIGIN ?? `http://127.0.0.1:${process.env.PORT ?? "3000"}`;
-    const layout = reqUrl.searchParams.get("layout") === "portrait" ? "portrait" : "landscape";
-    const withNotes = reqUrl.searchParams.get("notes") === "1";
-    const printUrl = `${origin}/deck/${encodeURIComponent(id)}/print?layout=${layout}${
-      withNotes ? "&notes=1" : ""
-    }`;
-
     let browser: Browser | undefined;
     try {
+      const reqUrl = new URL(req.url);
+      // 服务端渲染打印页：默认走本机回环 http（打印页由同一进程提供）。
+      // 不用请求 origin——反代/容器后它可能是 https://0.0.0.0:$PORT 这类不可达地址
+      // （TLS 在边缘终止，回访会 ERR_SSL_PROTOCOL_ERROR / hairpin 失败）。回环还顺手消了 Host 头注入的 SSRF 面。
+      // 需指向其他渲染服务时用 EXPORT_ORIGIN 覆盖。
+      const origin = process.env.EXPORT_ORIGIN ?? `http://127.0.0.1:${process.env.PORT ?? "3000"}`;
+      const layout = reqUrl.searchParams.get("layout") === "portrait" ? "portrait" : "landscape";
+      // 答案和备注只进所有者的 PDF。Chromium 没有登录态，用短时签名代替 cookie。
+      const printUrl = `${origin}${buildPrintPath({
+        deckId: id,
+        layout,
+        notes: reqUrl.searchParams.get("notes") === "1",
+        full,
+        secret: process.env.AUTH_SECRET ?? "",
+      })}`;
+
       browser = await chromium.launch({ executablePath: CHROMIUM_PATH, args: ["--no-sandbox"] });
       const pdf = await withTimeout(
         (async () => {

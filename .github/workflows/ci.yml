@@ -3,7 +3,10 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    # 默认分支不是 main。只监听 main 时，合进默认分支的提交不会再跑这套检查。
+    branches:
+      - main
+      - claude/prd-code-implementation-1obd5h
 
 jobs:
   verify:

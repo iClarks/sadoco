@@ -2,6 +2,7 @@
  * Gemini 适配（Google Generative Language 的 OpenAI 兼容端点）。配置 GEMINI_API_KEY 即启用
  * （并设 LLM_DEFAULT_PROVIDER=gemini）。用 JSON 模式产出结构化结果，按 Zod 校验，失败重试一次。
  */
+import { postLlm } from "./http";
 import {
   loadRoutingFromEnv,
   PROVIDER_DEFAULTS,
@@ -38,29 +39,42 @@ export function createGeminiProvider(
             ? args.user
             : `${args.user}\n\n上一次输出无法通过校验，请严格只输出符合要求的 JSON。错误：${lastError}`;
 
-        const res = await fetch(baseUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-          body: JSON.stringify({
-            model,
-            messages: [
-              { role: "system", content: args.system },
-              { role: "user", content: user },
-            ],
-            response_format: { type: "json_object" },
-            temperature: 0.6,
-          }),
-        });
-
-        if (!res.ok) {
-          lastError = `HTTP ${res.status}`;
+        let posted: { ok: boolean; status: number; text: string };
+        try {
+          posted = await postLlm(
+            baseUrl,
+            apiKey,
+            {
+              model,
+              messages: [
+                { role: "system", content: args.system },
+                { role: "user", content: user },
+              ],
+              response_format: { type: "json_object" },
+              temperature: 0.6,
+            },
+            args.tier,
+          );
+        } catch (e) {
+          lastError = e instanceof Error ? e.message : "请求失败";
           if (attempt === MAX_ATTEMPTS - 1) throw new Error(`Gemini 请求失败：${lastError}`);
           continue;
         }
 
-        const data = (await res.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
+        if (!posted.ok) {
+          lastError = `HTTP ${posted.status}`;
+          if (attempt === MAX_ATTEMPTS - 1) throw new Error(`Gemini 请求失败：${lastError}`);
+          continue;
+        }
+
+        let data: { choices?: Array<{ message?: { content?: string } }> };
+        try {
+          data = JSON.parse(posted.text) as typeof data;
+        } catch {
+          lastError = "返回内容不是合法 JSON";
+          if (attempt === MAX_ATTEMPTS - 1) throw new Error(`Gemini 输出解析失败：${lastError}`);
+          continue;
+        }
         const content = data.choices?.[0]?.message?.content ?? "";
 
         let parsed: unknown;

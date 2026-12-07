@@ -6,9 +6,11 @@ import { newDeckId, saveDeck } from "@/lib/deck-store";
 import { putAsset, useS3 } from "@/lib/asset-store";
 import { deleteFromS3 } from "@/lib/s3";
 import { errorResponse } from "@/lib/api-error";
+import { JSON_LIMIT, readLimitedBytes } from "@/lib/http-body";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { usePostgres, withTx } from "@/lib/db";
 import { auth } from "@/auth";
+import { CREATED_DECKS_COOKIE, appendCreatedDeck, cookieValue } from "@/lib/created-decks";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,13 +23,17 @@ export async function POST(req: Request) {
   if (!rateLimit(`import:${clientIp(req)}`, 10, 60_000)) {
     return NextResponse.json({ error: "请求过于频繁，请稍后再试" }, { status: 429 });
   }
-  // 快速闸：超大请求体在缓冲进内存前直接拒（Content-Length 可缺失/伪造，仅作早拒，不替代后续校验）。
-  const contentLength = Number(req.headers.get("content-length"));
-  if (contentLength && contentLength > MAX_FILE_BYTES + 1024 * 1024) {
-    return NextResponse.json({ error: "文件过大（上限 25MB）" }, { status: 413 });
-  }
   try {
-    const form = await req.formData();
+    // 按实际字节截断后再解析 multipart。Content-Length 缺失时 formData() 仍会吃完整流。
+    const raw = await readLimitedBytes(req, JSON_LIMIT.import);
+    const headers = new Headers();
+    const contentType = req.headers.get("content-type");
+    if (contentType) headers.set("content-type", contentType);
+    const form = await new Request(req.url, {
+      method: "POST",
+      headers,
+      body: Buffer.from(raw),
+    }).formData();
     const file = form.get("file");
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "请选择要导入的 .pptx 文件" }, { status: 400 });
@@ -90,7 +96,23 @@ export async function POST(req: Request) {
       }
       throw writeErr;
     }
-    return NextResponse.json({ id: deck.id, slides: parsed.slides.length });
+    const res = NextResponse.json({ id: deck.id, slides: parsed.slides.length });
+    if (!ownerId && process.env.AUTH_SECRET) {
+      res.cookies.set({
+        name: CREATED_DECKS_COOKIE,
+        value: appendCreatedDeck(
+          cookieValue(req.headers.get("cookie"), CREATED_DECKS_COOKIE),
+          deck.id,
+          process.env.AUTH_SECRET,
+        ),
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: 60 * 60 * 24 * 30,
+      });
+    }
+    return res;
   } catch (e) {
     return errorResponse(e, "导入失败");
   }

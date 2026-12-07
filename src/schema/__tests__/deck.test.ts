@@ -51,6 +51,18 @@ describe("课件数据模型", () => {
     expect(deckSchema.safeParse(bad).success).toBe(false);
   });
 
+  it("拒绝超长互动题干（挡住单字段把 JSONB 撑爆）", () => {
+    const bad = structuredClone(sampleDeck);
+    bad.sections[0].slides[0].blocks.push({
+      id: "x",
+      type: "poll",
+      prompt: "q".repeat(4001),
+      options: ["a"],
+      runtime: { live: false },
+    });
+    expect(deckSchema.safeParse(bad).success).toBe(false);
+  });
+
   it("theme.logoUrl 走媒体白名单：拒绝 javascript:，放行 https", () => {
     const ok = structuredClone(sampleDeck);
     ok.theme = { logoUrl: "https://example.com/logo.png" };
