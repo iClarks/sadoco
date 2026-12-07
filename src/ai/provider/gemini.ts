@@ -2,7 +2,7 @@
  * Gemini 适配（Google Generative Language 的 OpenAI 兼容端点）。配置 GEMINI_API_KEY 即启用
  * （并设 LLM_DEFAULT_PROVIDER=gemini）。用 JSON 模式产出结构化结果，按 Zod 校验，失败重试一次。
  */
-import { postLlm } from "./http";
+import { formatLlmHttpFailure, llmHttpShouldThrow, postLlm } from "./http";
 import {
   loadRoutingFromEnv,
   PROVIDER_DEFAULTS,
@@ -72,8 +72,10 @@ export function createGeminiProvider(
         }
 
         if (!posted.ok) {
-          lastError = `HTTP ${posted.status}`;
-          if (attempt === MAX_ATTEMPTS - 1) throw new Error(`Gemini 请求失败：${lastError}`);
+          lastError = formatLlmHttpFailure(posted.status, posted.text);
+          if (llmHttpShouldThrow(posted.status, attempt, MAX_ATTEMPTS)) {
+            throw new Error(`Gemini 请求失败：${lastError}`);
+          }
           continue;
         }
 

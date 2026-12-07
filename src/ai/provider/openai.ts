@@ -7,7 +7,7 @@
  * 设为 none），因此不传 temperature，沿用服务端默认。结构化输出仍走 JSON 模式 +
  * Zod 校验 + 一次修复重试，与 DeepSeek / Gemini 相同。
  */
-import { postLlm } from "./http";
+import { formatLlmHttpFailure, llmHttpShouldThrow, postLlm } from "./http";
 import {
   loadRoutingFromEnv,
   PROVIDER_DEFAULTS,
@@ -74,8 +74,10 @@ export function createOpenAIProvider(
         }
 
         if (!posted.ok) {
-          lastError = `HTTP ${posted.status}`;
-          if (attempt === MAX_ATTEMPTS - 1) throw new Error(`OpenAI 请求失败：${lastError}`);
+          lastError = formatLlmHttpFailure(posted.status, posted.text);
+          if (llmHttpShouldThrow(posted.status, attempt, MAX_ATTEMPTS)) {
+            throw new Error(`OpenAI 请求失败：${lastError}`);
+          }
           continue;
         }
 

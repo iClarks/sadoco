@@ -66,8 +66,10 @@ const GEMINI_MODELS: Record<ModelTier, string> = {
 };
 
 const PROVIDER_DEFAULTS: Record<string, Record<ModelTier, string>> = {
-  // DeepSeek 目前主力为 chat；reasoner 可由 LLM_MODEL_HEAVY 显式启用（见 deepseek 适配的 temperature 处理）。
-  deepseek: { light: "deepseek-chat", standard: "deepseek-chat", heavy: "deepseek-chat" },
+  // 2026-07-24 起 deepseek-chat / deepseek-reasoner 已停用（请求 400 Model Not Exist）。
+  // light/standard 用 deepseek-flash（V4.1 Flash）；heavy 用 deepseek-v4-pro。
+  // 结构化调用在适配层关闭思考，避免默认 high effort 打满档位超时。
+  deepseek: { light: "deepseek-flash", standard: "deepseek-flash", heavy: "deepseek-v4-pro" },
   gemini: GEMINI_MODELS,
   claude: CLAUDE_MODELS,
   anthropic: CLAUDE_MODELS,

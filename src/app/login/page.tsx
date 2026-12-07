@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
+import { safeNextPath } from "@/auth/next-path";
 import { isValidPhone } from "@/auth/phone";
 
 type Step = "phone" | "code";
@@ -22,6 +23,11 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [devCode, setDevCode] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
+  const [nextPath, setNextPath] = useState("/");
+
+  useEffect(() => {
+    setNextPath(safeNextPath(new URLSearchParams(window.location.search).get("next")));
+  }, []);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -57,7 +63,7 @@ export default function LoginPage() {
     try {
       const res = await signIn("credentials", { phone, code, redirect: false });
       if (!res || res.error) throw new Error("验证码错误或已过期，请重试");
-      router.push("/");
+      router.push(nextPath);
       router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "登录失败");

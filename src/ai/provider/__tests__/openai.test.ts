@@ -45,7 +45,7 @@ describe("loadRoutingFromEnv", () => {
 
   it("未设置 LLM_DEFAULT_PROVIDER 时仍默认 deepseek", () => {
     expect(loadRoutingFromEnv({}).provider).toBe("deepseek");
-    expect(loadRoutingFromEnv({}).models.light).toBe("deepseek-chat");
+    expect(loadRoutingFromEnv({}).models.light).toBe("deepseek-flash");
   });
 
   it("显式 gpt-* / o* 原样进入路由表（非 OpenAI 名的回落在适配层）", () => {

@@ -10,7 +10,7 @@
  * 不把 Zod schema 放进 output_config.format：草稿块是大型判别联合，可选字段与 anyOf
  * 会超过结构化输出的复杂度上限，而 additionalProperties 又不能为 true。
  */
-import { postLlm } from "./http";
+import { formatLlmHttpFailure, llmHttpShouldThrow, postLlm } from "./http";
 import {
   loadRoutingFromEnv,
   PROVIDER_DEFAULTS,
@@ -26,6 +26,18 @@ const MAX_ATTEMPTS = 2;
 const ANTHROPIC_VERSION = "2026-10-21";
 
 const DEFAULT_MESSAGES_URL = "https://api.anthropic.com/v1/messages";
+
+/** 组织级 Key 必须带的工作区 ID。单工作区 Key 不传这个头。 */
+const WORKSPACE_ID_RE = /^wrkspc_[A-Za-z0-9]+$/;
+
+export function claudeWorkspaceId(raw: string | undefined): { id?: string; error?: string } {
+  const id = raw?.trim();
+  if (!id) return {};
+  if (!WORKSPACE_ID_RE.test(id)) {
+    return { error: "ANTHROPIC_WORKSPACE_ID 不是有效的工作区 ID（应以 wrkspc_ 开头）" };
+  }
+  return { id };
+}
 
 // 自适应思考的 token 也计入 max_tokens。当前模型上限 128K；这里留出正文空间，
 // 截断时下一次尝试加倍（不超过 64K，以免把档位超时预算一次耗尽）。
@@ -81,7 +93,10 @@ export function createClaudeProvider(
   apiKey: string,
   routing: ModelRouting = loadRoutingFromEnv(),
   baseUrl: string = process.env.ANTHROPIC_BASE_URL ?? DEFAULT_MESSAGES_URL,
+  workspaceRaw: string | undefined = process.env.ANTHROPIC_WORKSPACE_ID,
 ): LLMProvider {
+  // 只在真正发请求时校验：配错工作区 ID 不应让 isMockMode 之类的探测直接抛错。
+  const workspace = claudeWorkspaceId(workspaceRaw);
   // 路由表里若仍是非 claude 模型名（如沿用了 deepseek-* / gemini-*），按档位回落到当前在线的
   // Claude 模型，保留分级路由。显式的 claude-*（含 claude-fable-5-2）原样保留。
   const modelFor = (tier: ModelTier) => {
@@ -92,9 +107,13 @@ export function createClaudeProvider(
   return {
     name: "claude",
     async generateStructured<T>(args: StructuredArgs<T>): Promise<T> {
+      if (workspace.error) throw new Error(workspace.error);
       const model = modelFor(args.tier);
       let lastError = "";
       let maxTokens = MAX_TOKENS[args.tier];
+      // Authorization: Bearer 由 postLlm 发送。文档要求不要再同时带 x-api-key。
+      const headers: Record<string, string> = { "anthropic-version": ANTHROPIC_VERSION };
+      if (workspace.id) headers["anthropic-workspace-id"] = workspace.id;
 
       for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
         const user =
@@ -114,7 +133,7 @@ export function createClaudeProvider(
               messages: [{ role: "user", content: user }],
             },
             args.tier,
-            { "anthropic-version": ANTHROPIC_VERSION, "x-api-key": apiKey },
+            headers,
           );
         } catch (e) {
           lastError = e instanceof Error ? e.message : "请求失败";
@@ -123,8 +142,10 @@ export function createClaudeProvider(
         }
 
         if (!posted.ok) {
-          lastError = `HTTP ${posted.status}`;
-          if (attempt === MAX_ATTEMPTS - 1) throw new Error(`Claude 请求失败：${lastError}`);
+          lastError = formatLlmHttpFailure(posted.status, posted.text);
+          if (llmHttpShouldThrow(posted.status, attempt, MAX_ATTEMPTS)) {
+            throw new Error(`Claude 请求失败：${lastError}`);
+          }
           continue;
         }
 

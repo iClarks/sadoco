@@ -19,12 +19,14 @@ const deepseekRouting: ModelRouting = {
 
 beforeEach(() => {
   delete process.env.ANTHROPIC_BASE_URL;
+  delete process.env.ANTHROPIC_WORKSPACE_ID;
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   delete process.env.ANTHROPIC_BASE_URL;
+  delete process.env.ANTHROPIC_WORKSPACE_ID;
 });
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -129,7 +131,8 @@ describe("createClaudeProvider", () => {
     expect(calls[0].url).toBe("https://api.anthropic.com/v1/messages");
     const headers = calls[0].init.headers as Record<string, string>;
     expect(headers.Authorization).toBe("Bearer sk-test");
-    expect(headers["x-api-key"]).toBe("sk-test");
+    expect(headers["x-api-key"]).toBeUndefined();
+    expect(headers["anthropic-workspace-id"]).toBeUndefined();
     expect(headers["anthropic-version"]).toBe("2026-10-21");
     const body = JSON.parse(String(calls[0].init.body));
     expect(body.model).toBe("claude-haiku-5-5");
@@ -138,6 +141,41 @@ describe("createClaudeProvider", () => {
     expect(body.response_format).toBeUndefined();
     expect(body.system).toBe("只输出 JSON");
     expect(body.messages).toEqual([{ role: "user", content: "讲光合作用" }]);
+  });
+
+  it("配置了合法的 ANTHROPIC_WORKSPACE_ID 时带上工作区头", async () => {
+    let headers: Record<string, string> | undefined;
+    vi.stubGlobal("fetch", (_url: string, init?: RequestInit) => {
+      headers = init?.headers as Record<string, string>;
+      return Promise.resolve(jsonResponse(message('{"topic":"函数"}')));
+    });
+
+    const provider = createClaudeProvider("sk-test", deepseekRouting, undefined, "wrkspc_01AbCdEfGhJkLmNp");
+    await provider.generateStructured({
+      system: "只输出 JSON",
+      user: "函数",
+      schema,
+      tier: "light",
+      mock: { key: "intent", input: {} },
+    });
+    expect(headers?.["anthropic-workspace-id"]).toBe("wrkspc_01AbCdEfGhJkLmNp");
+    expect(headers?.["x-api-key"]).toBeUndefined();
+  });
+
+  it("工作区 ID 格式不对时不发请求", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const provider = createClaudeProvider("sk-test", deepseekRouting, undefined, "workspace-1\nX-Injected: 1");
+    await expect(
+      provider.generateStructured({
+        system: "只输出 JSON",
+        user: "函数",
+        schema,
+        tier: "light",
+        mock: { key: "intent", input: {} },
+      }),
+    ).rejects.toThrow(/wrkspc_/);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("显式 claude-* 模型名保留，并遵守 ANTHROPIC_BASE_URL", async () => {

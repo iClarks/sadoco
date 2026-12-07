@@ -71,8 +71,9 @@
 | --- | --- |
 | `LLM_DEFAULT_PROVIDER` | `deepseek`、`gemini`、`claude`（别名 `anthropic`）或 `openai`（默认 deepseek）。 |
 | `DEEPSEEK_API_KEY` / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | 对应 provider 的 Key（**用轮换后的新值**）。 |
-| `LLM_MODEL_LIGHT/STANDARD/HEAVY` | 可选。未设置时 deepseek 为 `deepseek-chat`；gemini 为 `gemini-3.5-flash-lite` / `gemini-3.6-flash` / `gemini-3.8-flash`；claude 为 `claude-haiku-5-5` / `claude-sonnet-5-5` / `claude-opus-5-5`；openai 为 `gpt-6-luna` / `gpt-6.2-sol` / `gpt-6.2-astra`。切到 gemini 时，`deepseek-*` 或已停用的 `gemini-2.5-*` 会按档位回落；显式的 `gemini-3*` 原样保留。切到 claude 或 openai 时，非该厂商的模型名同样回落。 |
+| `LLM_MODEL_LIGHT/STANDARD/HEAVY` | 可选。未设置时 deepseek 为 `deepseek-flash` / `deepseek-flash` / `deepseek-v4-pro`（`deepseek-chat` 已停用，写了也会回落）；gemini 为 `gemini-3.5-flash-lite` / `gemini-3.6-flash` / `gemini-3.8-flash`；claude 为 `claude-haiku-5-5` / `claude-sonnet-5-5` / `claude-opus-5-5`；openai 为 `gpt-6-luna` / `gpt-6.2-sol` / `gpt-6.2-astra`。切到 gemini 时，`deepseek-*` 或已停用的 `gemini-2.5-*` 会按档位回落；显式的 `gemini-3*` 原样保留。切到 claude 或 openai 时，非该厂商的模型名同样回落。 |
 | `ANTHROPIC_BASE_URL` | 可选。完整 Messages 端点，默认 `https://api.anthropic.com/v1/messages`。 |
+| `ANTHROPIC_WORKSPACE_ID` | 组织级 Anthropic Key 必填，形如 `wrkspc_…`。只绑定一个工作区的 Key 留空。 |
 | `OPENAI_BASE_URL` | 可选。完整 Chat Completions 端点，默认 `https://api.openai.com/v1/chat/completions`。 |
 
 ### 推荐

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import CoursePlayer from "@/components/course/CoursePlayer";
+import { slidesForShare } from "@/course/share";
 import { getCourse } from "@/lib/course-store";
 
 export const dynamic = "force-dynamic";
@@ -25,5 +26,5 @@ export default async function CourseSharePage({
   if (!/^crs_[A-Za-z0-9_-]+$/.test(id)) notFound();
   const doc = await getCourse(id).catch(() => null);
   if (!doc) notFound();
-  return <CoursePlayer slides={doc.slides} />;
+  return <CoursePlayer slides={slidesForShare(doc.slides)} courseId={doc.id} />;
 }

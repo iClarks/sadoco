@@ -44,6 +44,7 @@
 | `PGSSL` / `PG_POOL_MAX` / `PG_IDLE_TIMEOUT_MS` / `PG_CONN_TIMEOUT_MS` | 连接 TLS 与连接池参数。 |
 | `TRUST_PROXY_XFF` | 仅当反代**强制重写**（而非透传）`X-Forwarded-For` 时设 `1`，使限流按真实 IP 生效。 |
 | `LLM_DEFAULT_PROVIDER` + `DEEPSEEK_API_KEY` / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` + `LLM_MODEL_*` | 生成用 LLM。`LLM_DEFAULT_PROVIDER` 取 `deepseek`、`gemini`、`claude`（别名 `anthropic`）或 `openai`。未配置对应 Key 时回落离线 Mock（产出示例课件，生成质量受限）。 |
+| `ANTHROPIC_WORKSPACE_ID` | 仅 Claude。组织级 Key 必填（`wrkspc_…`），否则 Messages API 返回 400。只绑定一个工作区的 Key 不要设。 |
 | `NEXT_PUBLIC_APP_NAME` / `NEXT_PUBLIC_BASE_URL` | 展示用。 |
 
 ## 3. 数据库
