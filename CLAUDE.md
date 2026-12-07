@@ -55,7 +55,7 @@ chromium.launch({ executablePath: '/opt/pw-browsers/chromium-1194/chrome-linux/c
 ## 架构地图(按功能找文件)
 
 - **类型契约**:`src/types.ts`(Deck/Slide/12 种 layout/StatItem/Branding/Outline/Structure)
-- **LLM**:`src/llm/client.ts`(streamText/tokenLimit:DeepSeek≤8192、o*/gpt-5 用
+- **LLM**:`src/llm/client.ts`(streamText/tokenLimit:DeepSeek≤8192、o*/gpt-5/gpt-6 用
   max_completion_tokens;httpError 本地化)、`prompt.ts`(DECK_SCHEMA_GUIDE,三条生成路径共用;
   contextBlock 含**素材注入**块——保真引用+提纲沿用两规则,MATERIAL_MAX_CHARS=8000)、
   `outline.ts`(结构→分部→分段生成,completeSlides 增量 JSON 解析)、`clarify.ts`(有素材时改问缺口)、

@@ -86,13 +86,13 @@ function safeHost(url: string): string {
  * to 384K output tokens on the official API (api-docs.deepseek.com, Models &
  * Pricing); the old 8192 cap belonged to V3-era models and starved quick-mode
  * (single whole-deck call) decks on the free system-key path. Newer OpenAI
- * models (o-series, gpt-5 family) reject `max_tokens` and want
+ * models (o-series, gpt-5 and gpt-6 families) reject `max_tokens` and want
  * `max_completion_tokens` instead.
  */
 const DEEPSEEK_MAX_OUTPUT = 384_000
 function tokenLimit(cfg: ProviderConfig, want: number): Record<string, number> {
   if (safeHost(cfg.baseUrl).includes('deepseek')) return { max_tokens: Math.min(want, DEEPSEEK_MAX_OUTPUT) }
-  if (/^(o\d|gpt-5)/i.test(cfg.model.trim())) return { max_completion_tokens: want }
+  if (/^(o\d|gpt-[56])/i.test(cfg.model.trim())) return { max_completion_tokens: want }
   return { max_tokens: want }
 }
 

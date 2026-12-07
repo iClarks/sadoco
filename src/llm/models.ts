@@ -22,119 +22,112 @@ export const MODEL_PRESETS: ModelPreset[] = [
     provider: 'anthropic',
     baseUrl: 'https://api.anthropic.com',
     models: [
+      'claude-opus-5-5',
+      'claude-sonnet-5-5',
+      'claude-haiku-5-5',
+      'claude-fable-5-2',
+      'claude-opus-5',
+      'claude-sonnet-5',
       'claude-opus-4-8',
       'claude-opus-4-7',
       'claude-opus-4-6',
-      'claude-sonnet-5',
       'claude-sonnet-4-6',
       'claude-haiku-4-5',
-      'claude-fable-5',
       'claude-opus-4-5',
-      'claude-sonnet-4-5',
+      'claude-fable-5',
     ],
   },
   {
     label: 'OpenAI',
     provider: 'openai',
     baseUrl: 'https://api.openai.com/v1',
-    // Note: OpenAI's "-pro" tier (gpt-5.5-pro / o3-pro / o1-pro) runs only on the
-    // Responses API and does extended reasoning that far outlasts a non-streaming
-    // browser request — the connection is dropped before the answer returns
-    // ("Failed to fetch"). This client speaks chat/completions, so those models
-    // are intentionally omitted; use gpt-5.5 / gpt-5.4 instead.
+    // "-pro" tiers use the Responses API and long reasoning timeouts. This
+    // client speaks chat/completions, so those models are omitted.
     models: [
+      'gpt-6.2-astra',
+      'gpt-6.2-sol',
+      'gpt-6.1-terra',
+      'gpt-6.1-sol',
+      'gpt-6-astra',
+      'gpt-6-sol',
+      'gpt-6-luna',
+      'gpt-5.6-sol',
+      'gpt-5.6-terra',
+      'gpt-5.6-luna',
       'gpt-5.5',
-      'gpt-5.4',
-      'gpt-5.4-mini',
-      'gpt-5.4-nano',
-      'gpt-5.2',
-      'gpt-5.1',
-      'gpt-5',
-      'gpt-5-mini',
-      'gpt-5-nano',
-      'gpt-5.3-codex',
-      'gpt-4.1',
-      'gpt-4.1-mini',
-      'gpt-4.1-nano',
-      'gpt-4o',
-      'gpt-4o-mini',
-      'chatgpt-4o-latest',
-      'o3',
     ],
   },
   {
     label: 'Google Gemini',
     provider: 'openai',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    models: [
-      'gemini-3.5-flash',
-      'gemini-3.1-pro-preview',
-      'gemini-3.1-flash-lite',
-      'gemini-3-flash-preview',
-      'gemini-2.5-pro',
-      'gemini-2.5-flash',
-      'gemini-2.5-flash-lite',
-    ],
+    models: ['gemini-4-hydrogen', 'gemini-4-carbon', 'gemini-4-neon', 'gemini-3.5-flash-lite'],
   },
   {
     label: 'DeepSeek',
     provider: 'openai',
     baseUrl: 'https://api.deepseek.com',
-    models: ['deepseek-v4-flash', 'deepseek-v4-pro'],
+    models: ['deepseek-flash', 'deepseek-v4-pro'],
   },
   {
     label: '通义千问',
     provider: 'openai',
     baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    models: ['qwen-max', 'qwen-plus', 'qwen-turbo', 'qwen-long', 'qwen2.5-72b-instruct', 'qwen2.5-32b-instruct', 'qwen2.5-14b-instruct'],
+    models: ['qwen4-max', 'qwen4-35b-a3b', 'qwen3.8-max', 'qwen3.8-flash', 'qwen3.7-plus'],
   },
   {
     label: 'Kimi',
     provider: 'openai',
     baseUrl: 'https://api.moonshot.cn/v1',
-    models: ['kimi-latest', 'moonshot-v1-8k', 'moonshot-v1-32k', 'moonshot-v1-128k'],
+    models: ['kimi-k3.1-pro', 'kimi-k3.1-pro-highspeed', 'kimi-k3'],
   },
   {
     label: '智谱 GLM',
     provider: 'openai',
     baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
-    models: ['glm-4.5', 'glm-4-plus', 'glm-4-air', 'glm-4-airx', 'glm-4-flash', 'glm-4-long'],
+    models: ['glm-5.4', 'glm-5.3', 'glm-5.3-flash', 'glm-5.3-flashx', 'glm-5.2'],
   },
   {
     label: '文心一言',
     provider: 'openai',
     baseUrl: 'https://qianfan.baidubce.com/v2',
-    models: ['ernie-4.5-turbo-8k', 'ernie-4.0-8k', 'ernie-4.0-turbo-8k', 'ernie-3.5-8k', 'ernie-speed-128k'],
+    models: ['ernie-5.5-flash-preview', 'ernie-light-dt-1.0', 'ernie-5.1'],
   },
   {
     label: 'xAI Grok',
     provider: 'openai',
     baseUrl: 'https://api.x.ai/v1',
-    models: ['grok-4', 'grok-3', 'grok-3-mini', 'grok-2-latest'],
+    models: ['grok-4.7', 'grok-4.6', 'grok-4.5'],
   },
   {
     label: 'Mistral',
     provider: 'openai',
     baseUrl: 'https://api.mistral.ai/v1',
-    models: ['mistral-large-latest', 'mistral-medium-latest', 'mistral-small-latest', 'open-mistral-nemo', 'codestral-latest'],
+    models: ['mistral-large-4', 'mistral-small-2603', 'ministral-14b-latest', 'ministral-8b-latest', 'ministral-3b-latest'],
   },
   {
     label: 'Groq',
     provider: 'openai',
     baseUrl: 'https://api.groq.com/openai/v1',
-    models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'deepseek-r1-distill-llama-70b', 'gemma2-9b-it'],
+    // Developer-plan chat models from Groq's supported-models page.
+    // llama-3.3-70b-versatile and llama-3.1-8b-instant remain enterprise-only
+    // after the 2026-08-16 developer-tier shutdown, so they are not listed.
+    models: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'],
   },
   {
     label: 'OpenRouter',
     provider: 'openai',
     baseUrl: 'https://openrouter.ai/api/v1',
+    // OpenRouter slugs, not the providers' native IDs (dots, not hyphens).
     models: [
-      'openai/gpt-5.5',
-      'anthropic/claude-opus-4-8',
-      'google/gemini-3.5-flash',
-      'deepseek/deepseek-chat',
-      'meta-llama/llama-3.3-70b-instruct',
-      'qwen/qwen-2.5-72b-instruct',
+      'anthropic/claude-opus-5.5',
+      'openai/gpt-6.2-astra',
+      'google/gemini-4-hydrogen',
+      'deepseek/deepseek-v4-pro',
+      'qwen/qwen4-max',
+      'moonshotai/kimi-k3.1-pro',
+      'z-ai/glm-5.4',
+      'x-ai/grok-4.7',
     ],
   },
 ]
@@ -146,23 +139,26 @@ export const MODEL_PRESETS: ModelPreset[] = [
  */
 export const MODEL_NOTES: Record<string, string> = {
   // Claude
-  'claude-opus-4-8': '推荐 · 最强',
-  'claude-sonnet-5': '性价比',
-  'claude-haiku-4-5': '最快最省',
-  'claude-fable-5': '最强 · 较贵',
+  'claude-opus-5-5': '推荐 · 最强',
+  'claude-sonnet-5-5': '性价比',
+  'claude-haiku-5-5': '最快最省',
+  'claude-fable-5-2': '最强 · 较贵',
   // OpenAI
-  'gpt-5.5': '推荐 · 最强',
-  'gpt-5.4': '较强',
-  'gpt-5.4-mini': '性价比',
-  'gpt-5.4-nano': '最快最省',
-  'gpt-4o-mini': '便宜',
+  'gpt-6.2-astra': '推荐 · 最强',
+  'gpt-6.2-sol': '性价比 · 日常',
+  'gpt-6-luna': '最快最省',
   // Gemini
-  'gemini-3.5-flash': '推荐 · 性价比',
-  'gemini-3.1-pro-preview': '最强 · 预览',
-  'gemini-2.5-flash': '快',
-  // DeepSeek
-  'deepseek-v4-pro': '推荐 · 系统已提供',
-  'deepseek-v4-flash': '更快',
+  'gemini-4-hydrogen': '推荐',
+  // DeepSeek — no system key is provided; the tag must not claim otherwise.
+  'deepseek-flash': '推荐',
+  // Others
+  'qwen4-max': '推荐',
+  'kimi-k3.1-pro': '旗舰',
+  'glm-5.4': '旗舰',
+  'ernie-5.5-flash-preview': '旗舰',
+  'grok-4.7': '当前',
+  'mistral-large-4': '推荐',
+  'openai/gpt-oss-120b': '推荐',
 }
 
 /** The friendly tag for a model id, if any. */
@@ -190,7 +186,7 @@ export function presetFor(provider: Provider, baseUrl: string): ModelPreset | un
  */
 export function modelChoicesFor(provider: Provider, baseUrl: string, current: string): string[] {
   const preset = presetFor(provider, baseUrl)
-  const base = preset?.models ?? (provider === 'anthropic' ? ['claude-opus-4-8'] : ['gpt-4o-mini'])
+  const base = preset?.models ?? (provider === 'anthropic' ? ['claude-opus-5-5'] : ['gpt-6-luna'])
   const cur = current.trim()
   return cur && !base.includes(cur) ? [cur, ...base] : base
 }

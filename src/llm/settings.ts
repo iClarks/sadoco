@@ -93,12 +93,12 @@ export const DEFAULT_SETTINGS: LlmSettings = {
   anthropic: {
     apiKey: '',
     baseUrl: 'https://api.anthropic.com',
-    model: 'claude-opus-4-8',
+    model: 'claude-opus-5-5',
   },
   openai: {
     apiKey: '',
     baseUrl: 'https://api.openai.com/v1',
-    model: 'gpt-4o-mini',
+    model: 'gpt-6-luna',
   },
   thinking: false,
   images: {
@@ -112,7 +112,7 @@ export const DEFAULT_SETTINGS: LlmSettings = {
   imageGen: {
     baseUrl: 'https://api.openai.com/v1',
     apiKey: '',
-    model: 'dall-e-3',
+    model: 'gpt-image-2.6-sunburst',
   },
   branding: {},
 }
