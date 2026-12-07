@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 #
-# 言课 生产镜像（长驻 Node 进程，next start）。开箱内置 PDF 导出所需的 Chromium 与中文字体。
-# 适用 Railway / Render / Fly / 任意支持 Dockerfile 的容器平台。本地：docker build -t yanke .
+# SaDoCo 生产镜像（长驻 Node 进程，next start）。开箱内置 PDF 导出所需的 Chromium 与中文字体。
+# 适用 Railway / Render / Fly / 任意支持 Dockerfile 的容器平台。本地：docker build -t sadoco .
 
 ############################# 构建阶段 #############################
 FROM node:22-bookworm-slim AS builder

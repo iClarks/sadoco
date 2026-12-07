@@ -208,7 +208,7 @@ export default function CourseTheaterPage() {
   return (
     <main className={styles.stage}>
       <header className={styles.head}>
-        <p className={styles.eyebrow}>言课 · 一句话成课</p>
+        <p className={styles.eyebrow}>SaDoCo · 一句话成课</p>
         <h1 className={styles.title}>一句话，生成一堂惊艳的网页课</h1>
         <p className={styles.sub}>
           告诉我讲给谁、讲什么——叙事、页面、可玩的 Aha 演示与随堂小测，当场长出来。

@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   return NextResponse.json(
-    { status: "ok", service: "yanke", time: new Date().toISOString() },
+    { status: "ok", service: "sadoco", time: new Date().toISOString() },
     { headers: { "Cache-Control": "no-store" } },
   );
 }
