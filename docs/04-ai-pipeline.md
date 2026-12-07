@@ -87,6 +87,7 @@ type ModelTier = 'light' | 'standard' | 'heavy';
 **默认实现**：国产模型适配（DeepSeek / 通义千问 / 智谱 GLM）。
 **可切换实现**：Claude / OpenAI 适配，用于早期质量对比与兜底。
 已接入的适配：DeepSeek、Gemini、Claude（`LLM_DEFAULT_PROVIDER=claude`，别名 `anthropic`，密钥 `ANTHROPIC_API_KEY`）、OpenAI（`LLM_DEFAULT_PROVIDER=openai`，密钥 `OPENAI_API_KEY`）。
+Claude 走官方 Messages API（默认 `https://api.anthropic.com/v1/messages`，可用 `ANTHROPIC_BASE_URL` 覆盖），密钥只放在 `Authorization: Bearer`。组织级 Key 还必须设置 `ANTHROPIC_WORKSPACE_ID`（`wrkspc_…`），否则请求会 400；只绑定一个工作区的 Key 留空即可。
 OpenAI 走官方 Chat Completions（默认 `https://api.openai.com/v1/chat/completions`，可用 `OPENAI_BASE_URL` 换成兼容端点），`Authorization: Bearer`。2026-12 默认模型：light `gpt-6-luna`（高吞吐、低成本）、standard `gpt-6.2-sol`（性价比）、heavy `gpt-6.2-astra`（当前最强）。显式的 `gpt-*` / `o*`（以及 `chatgpt-*`、`codex-*`）原样保留；若 `LLM_MODEL_*` 仍是 `deepseek-*` 或其它非 OpenAI 名称，则按档位回落到上述默认。未设置 `LLM_DEFAULT_PROVIDER` 时隐式默认仍是 deepseek。
 Gemini 走 Generative Language 的 OpenAI 兼容端点（默认 `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`）。2026-12 默认模型：light `gemini-3.5-flash-lite`、standard `gemini-3.6-flash`、heavy `gemini-3.8-flash`。`gemini-2.5-*` 对新 API Key 返回 404；`gemini-3.5-flash` 已由官方转到稳定的 `gemini-3.6-flash`（不用 preview / TTS / image 变体）。显式的 `gemini-3*` 原样保留；若 `LLM_MODEL_*` 仍是 `gemini-2.5-*`、`deepseek-*` 或其它非当前代名称，则按档位回落到上述默认。这些 Flash 模型会思考，思考 token 计入输出上限，适配层把 `max_tokens` 设为 65536，避免预算被思考占满后结构化 JSON 为空。
 路由表与各档位具体模型在 `.env` / 配置中声明，便于按成本与质量调参。

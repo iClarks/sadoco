@@ -21,7 +21,12 @@ export function getProvider(env: Record<string, string | undefined> = process.en
     return createGeminiProvider(env.GEMINI_API_KEY, routing);
   }
   if (isClaudeProvider(routing.provider) && env.ANTHROPIC_API_KEY) {
-    return createClaudeProvider(env.ANTHROPIC_API_KEY, routing, env.ANTHROPIC_BASE_URL);
+    return createClaudeProvider(
+      env.ANTHROPIC_API_KEY,
+      routing,
+      env.ANTHROPIC_BASE_URL,
+      env.ANTHROPIC_WORKSPACE_ID,
+    );
   }
   if (routing.provider === "openai" && env.OPENAI_API_KEY) {
     return createOpenAIProvider(env.OPENAI_API_KEY, routing, env.OPENAI_BASE_URL);
