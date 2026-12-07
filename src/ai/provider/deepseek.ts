@@ -3,7 +3,7 @@
  * 用 JSON 模式产出结构化结果，按 Zod schema 校验，失败重试一次（附带错误反馈）。
  * 其他国产/海外模型可仿此扩展（见 docs/04-ai-pipeline.md 的模型路由）。
  */
-import { postLlm } from "./http";
+import { formatLlmHttpFailure, llmHttpShouldThrow, postLlm } from "./http";
 import { loadRoutingFromEnv, type LLMProvider, type ModelRouting, type StructuredArgs } from "./types";
 
 const MAX_ATTEMPTS = 2;
@@ -50,8 +50,10 @@ export function createDeepSeekProvider(
         }
 
         if (!posted.ok) {
-          lastError = `HTTP ${posted.status}`;
-          if (attempt === MAX_ATTEMPTS - 1) throw new Error(`DeepSeek 请求失败：${lastError}`);
+          lastError = formatLlmHttpFailure(posted.status, posted.text);
+          if (llmHttpShouldThrow(posted.status, attempt, MAX_ATTEMPTS)) {
+            throw new Error(`DeepSeek 请求失败：${lastError}`);
+          }
           continue;
         }
 

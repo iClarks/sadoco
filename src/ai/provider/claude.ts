@@ -10,7 +10,7 @@
  * 不把 Zod schema 放进 output_config.format：草稿块是大型判别联合，可选字段与 anyOf
  * 会超过结构化输出的复杂度上限，而 additionalProperties 又不能为 true。
  */
-import { postLlm } from "./http";
+import { formatLlmHttpFailure, llmHttpShouldThrow, postLlm } from "./http";
 import {
   loadRoutingFromEnv,
   PROVIDER_DEFAULTS,
@@ -123,8 +123,10 @@ export function createClaudeProvider(
         }
 
         if (!posted.ok) {
-          lastError = `HTTP ${posted.status}`;
-          if (attempt === MAX_ATTEMPTS - 1) throw new Error(`Claude 请求失败：${lastError}`);
+          lastError = formatLlmHttpFailure(posted.status, posted.text);
+          if (llmHttpShouldThrow(posted.status, attempt, MAX_ATTEMPTS)) {
+            throw new Error(`Claude 请求失败：${lastError}`);
+          }
           continue;
         }
 

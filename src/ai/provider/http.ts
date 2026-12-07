@@ -56,6 +56,43 @@ export async function readTextLimited(res: Response, maxBytes: number): Promise<
   return new TextDecoder().decode(out);
 }
 
+/** 408 / 429 / 5xx 值得再试一次。400 这类参数错误重试不会变成功。 */
+export function isRetryableLlmStatus(status: number): boolean {
+  return status === 408 || status === 429 || status >= 500;
+}
+
+export function llmHttpShouldThrow(status: number, attempt: number, maxAttempts: number): boolean {
+  return !isRetryableLlmStatus(status) || attempt >= maxAttempts - 1;
+}
+
+/**
+ * 从上游错误正文里取出一句可读原因，供服务端日志使用。
+ * 调用方不得把这段文字返回给浏览器。
+ */
+export function summarizeProviderError(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  let message = trimmed;
+  try {
+    const parsed = JSON.parse(trimmed) as {
+      error?: { message?: unknown } | string;
+      message?: unknown;
+    };
+    if (typeof parsed.error === "string") message = parsed.error;
+    else if (parsed.error && typeof parsed.error === "object" && typeof parsed.error.message === "string") {
+      message = parsed.error.message;
+    } else if (typeof parsed.message === "string") message = parsed.message;
+  } catch {
+    // 非 JSON：用原文的压缩形式。
+  }
+  return message.replace(/\s+/g, " ").slice(0, 240);
+}
+
+export function formatLlmHttpFailure(status: number, detail: string): string {
+  const msg = detail.trim();
+  return msg ? `HTTP ${status}：${msg}` : `HTTP ${status}`;
+}
+
 export async function postLlm(
   url: string,
   apiKey: string,
@@ -81,8 +118,13 @@ export async function postLlm(
     throw e;
   }
   if (!res.ok) {
-    await res.body?.cancel().catch(() => {});
-    return { ok: false, status: res.status, text: "" };
+    let detail = "";
+    try {
+      detail = summarizeProviderError(await readTextLimited(res, 8 * 1024));
+    } catch {
+      detail = "";
+    }
+    return { ok: false, status: res.status, text: detail };
   }
   const text = await readTextLimited(res, LLM_RESPONSE_MAX_BYTES);
   return { ok: true, status: res.status, text };
