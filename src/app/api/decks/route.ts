@@ -8,6 +8,7 @@ import { errorResponse } from "@/lib/api-error";
 import { JSON_LIMIT, readJson } from "@/lib/http-body";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { auth } from "@/auth";
+import { CREATED_DECKS_COOKIE, appendCreatedDeck, cookieValue } from "@/lib/created-decks";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,8 +43,26 @@ export async function POST(req: Request) {
 
     // 登录则归属创建者；匿名创建为 null（按链接公开）。
     const session = await auth();
-    await saveDeck(deck, { ownerId: session?.user?.id ?? null });
-    return NextResponse.json({ id: deck.id });
+    const ownerId = session?.user?.id ?? null;
+    await saveDeck(deck, { ownerId });
+    const res = NextResponse.json({ id: deck.id });
+    // 匿名创建：把课件 id 记进创建者 cookie，稍后只有这个浏览器能认领。
+    if (!ownerId && process.env.AUTH_SECRET) {
+      res.cookies.set({
+        name: CREATED_DECKS_COOKIE,
+        value: appendCreatedDeck(
+          cookieValue(req.headers.get("cookie"), CREATED_DECKS_COOKIE),
+          deck.id,
+          process.env.AUTH_SECRET,
+        ),
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: 60 * 60 * 24 * 30,
+      });
+    }
+    return res;
   } catch (e) {
     return errorResponse(e, "保存失败");
   }

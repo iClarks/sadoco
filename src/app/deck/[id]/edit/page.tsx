@@ -1,5 +1,8 @@
+import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { canEditDeck } from "@/lib/deck-access";
+import { CREATED_DECKS_COOKIE, openCreatedDecks } from "@/lib/created-decks";
 import { getDeckRecord } from "@/lib/deck-store";
 import { listTemplates } from "@/templates/registry";
 import { SlideRenderer } from "@/renderer/SlideRenderer";
@@ -11,11 +14,17 @@ export const dynamic = "force-dynamic";
 
 export default async function EditPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  // 写入口前置门控：未登录引导登录；他人已归属课件不暴露编辑器（与「读取按链接公开」不冲突，仅禁写）。
-  const [session, rec] = await Promise.all([auth(), getDeckRecord(id)]);
+  // 写入口：未登录先去登录。已归属仅所有者；未归属仅创建它的浏览器会话可认领。
+  const [session, rec, jar] = await Promise.all([auth(), getDeckRecord(id), cookies()]);
   if (!rec) notFound();
   if (!session?.user?.id) redirect(`/login?next=/deck/${id}/edit`);
-  if (rec.ownerId && rec.ownerId !== session.user.id) notFound();
+  const creatorCookieOwnsDeck = openCreatedDecks(
+    jar.get(CREATED_DECKS_COOKIE)?.value,
+    process.env.AUTH_SECRET,
+  ).includes(id);
+  if (!canEditDeck({ userId: session.user.id, ownerId: rec.ownerId, creatorCookieOwnsDeck })) {
+    notFound();
+  }
   const deck = rec.deck;
 
   // 幻灯片服务端预渲染传入（同播放器），避免把 KaTeX/渲染器打进编辑页客户端包。

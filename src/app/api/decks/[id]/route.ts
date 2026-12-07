@@ -3,7 +3,8 @@ import type { Deck } from "@/schema/types";
 import { deckSchema } from "@/schema/zod";
 import { getDeckRecord, saveDeck, VersionConflictError } from "@/lib/deck-store";
 import { errorResponse } from "@/lib/api-error";
-import { redactDeckForViewer } from "@/lib/deck-access";
+import { canEditDeck, redactDeckForViewer } from "@/lib/deck-access";
+import { createdDeckIdsFromRequest } from "@/lib/created-decks";
 import { JSON_LIMIT, readJson } from "@/lib/http-body";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { auth } from "@/auth";
@@ -48,8 +49,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     if (!existing) {
       return NextResponse.json({ error: "课件不存在" }, { status: 404 });
     }
-    // 归属校验：他人课件不可改；匿名课件（owner 为 null）由当前登录者认领。
-    if (existing.ownerId && existing.ownerId !== userId) {
+    // 已归属：仅所有者。未归属：仅创建该课件的浏览器会话可认领。
+    const creatorCookieOwnsDeck = createdDeckIdsFromRequest(req).includes(id);
+    if (!canEditDeck({ userId, ownerId: existing.ownerId, creatorCookieOwnsDeck })) {
       return NextResponse.json({ error: "无权编辑该课件" }, { status: 403 });
     }
     const ownerId = existing.ownerId ?? userId;

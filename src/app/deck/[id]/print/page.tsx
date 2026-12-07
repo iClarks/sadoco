@@ -1,18 +1,20 @@
 import { notFound } from "next/navigation";
+import { auth } from "@/auth";
 import { getDeckRecord } from "@/lib/deck-store";
+import { redactDeckForViewer, viewerCanSeeAnswers } from "@/lib/deck-access";
+import { verifyPrintGrant } from "@/lib/print-grant";
 import { SlideRenderer } from "@/renderer/SlideRenderer";
 import { ThemedSurface } from "@/renderer/ThemedSurface";
 import { flattenSlides } from "@/renderer/flatten";
 
 /**
- * 打印视图（供 PDF 导出用 Playwright 导航后 page.pdf）。无应用 chrome，按链接公开（同课件读取）。
- * 讲义含参考答案：导出进程不带登录态，此页不按所有者隐藏。
- * HTML 预览与 GET /api/decks/:id 对非所有者隐藏答案和备注。
- * layout=landscape：16:9 满版幻灯片，每页一张；layout=portrait：A4 讲义，每页一张幻灯片（可含演讲者备注）。
+ * 打印视图（供 PDF 导出用 Playwright 导航后 page.pdf）。无应用 chrome。
+ * 答案和演讲者备注只给所有者：浏览器里靠登录态，导出进程靠短时 HMAC（见 print-grant）。
+ * layout=landscape：16:9 满版幻灯片，每页一张；layout=portrait：A4 讲义，每页一张幻灯片（所有者可含演讲者备注）。
  */
 export const dynamic = "force-dynamic";
 
-type SearchParams = { layout?: string; notes?: string };
+type SearchParams = { layout?: string; notes?: string; exp?: string; sig?: string };
 
 const PRINT_CSS = `
   /* 随应用内置中文字体：导出 PDF 时不依赖宿主机 CJK 字体，避免无头 Chromium 渲染为豆腐块。
@@ -59,11 +61,13 @@ export default async function PrintPage({
   const { id } = await params;
   const sp = await searchParams;
   const layout = sp.layout === "portrait" ? "portrait" : "landscape";
-  const withNotes = sp.notes === "1";
 
-  const rec = await getDeckRecord(id);
+  const [session, rec] = await Promise.all([auth(), getDeckRecord(id)]);
   if (!rec) notFound();
-  const deck = rec.deck;
+  const grantOk = verifyPrintGrant(id, sp.exp, sp.sig, process.env.AUTH_SECRET);
+  const full = viewerCanSeeAnswers(session?.user?.id, rec.ownerId) || grantOk;
+  const deck = full ? rec.deck : redactDeckForViewer(rec.deck, null, rec.ownerId);
+  const withNotes = full && sp.notes === "1";
   const flat = flattenSlides(deck);
 
   return (
@@ -84,7 +88,7 @@ export default async function PrintPage({
                 className="slide-box"
                 style={{ ["--slide-base" as string]: "0.85rem" }}
               >
-                <SlideRenderer slide={f.slide} reveal />
+                <SlideRenderer slide={f.slide} reveal={full} />
               </ThemedSurface>
               {withNotes && f.slide.speakerNotes ? (
                 <div className="notes">
@@ -101,7 +105,7 @@ export default async function PrintPage({
               className="slide-full"
               style={{ ["--slide-base" as string]: "1.5rem" }}
             >
-              <SlideRenderer slide={f.slide} reveal />
+              <SlideRenderer slide={f.slide} reveal={full} />
             </ThemedSurface>
           </section>
         ),

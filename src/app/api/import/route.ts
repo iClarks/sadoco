@@ -10,6 +10,7 @@ import { JSON_LIMIT, readLimitedBytes } from "@/lib/http-body";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { usePostgres, withTx } from "@/lib/db";
 import { auth } from "@/auth";
+import { CREATED_DECKS_COOKIE, appendCreatedDeck, cookieValue } from "@/lib/created-decks";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -95,7 +96,23 @@ export async function POST(req: Request) {
       }
       throw writeErr;
     }
-    return NextResponse.json({ id: deck.id, slides: parsed.slides.length });
+    const res = NextResponse.json({ id: deck.id, slides: parsed.slides.length });
+    if (!ownerId && process.env.AUTH_SECRET) {
+      res.cookies.set({
+        name: CREATED_DECKS_COOKIE,
+        value: appendCreatedDeck(
+          cookieValue(req.headers.get("cookie"), CREATED_DECKS_COOKIE),
+          deck.id,
+          process.env.AUTH_SECRET,
+        ),
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: 60 * 60 * 24 * 30,
+      });
+    }
+    return res;
   } catch (e) {
     return errorResponse(e, "导入失败");
   }

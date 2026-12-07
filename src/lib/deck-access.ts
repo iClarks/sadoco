@@ -11,6 +11,29 @@ export function viewerCanSeeAnswers(
   return Boolean(userId) && ownerId !== null && ownerId === userId;
 }
 
+/**
+ * 已归属课件只有所有者可改。
+ * 尚未归属的课件只有创建它的浏览器会话可认领；其他登录用户不行。
+ */
+export function canEditDeck(input: {
+  userId: string | null | undefined;
+  ownerId: string | null;
+  creatorCookieOwnsDeck: boolean;
+}): boolean {
+  if (!input.userId) return false;
+  if (input.ownerId) return input.ownerId === input.userId;
+  return input.creatorCookieOwnsDeck;
+}
+
+/** 播放页备注只交给所有者。非所有者得到空数组，避免备注进入客户端载荷。 */
+export function speakerNotesForViewer<T>(
+  notes: T[],
+  userId: string | null | undefined,
+  ownerId: string | null,
+): T[] {
+  return viewerCanSeeAnswers(userId, ownerId) ? notes : [];
+}
+
 function redactBlock(block: Block): Block {
   if (block.type === "mcq") {
     return { ...block, answerIndex: undefined, explanation: undefined } as unknown as Block;

@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { auth } from "@/auth";
-import { viewerCanSeeAnswers } from "@/lib/deck-access";
+import { canEditDeck, viewerCanSeeAnswers } from "@/lib/deck-access";
+import { CREATED_DECKS_COOKIE, openCreatedDecks } from "@/lib/created-decks";
 import { getDeckRecord } from "@/lib/deck-store";
 import { ThemedSurface } from "@/renderer/ThemedSurface";
 import { SlideRenderer } from "@/renderer/SlideRenderer";
@@ -33,13 +35,20 @@ const PEDAGOGY_LABELS: Record<string, string> = {
 
 export default async function DeckPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [session, rec] = await Promise.all([auth(), getDeckRecord(id)]);
+  const [session, rec, jar] = await Promise.all([auth(), getDeckRecord(id), cookies()]);
   if (!rec) notFound();
   const deck = rec.deck;
 
-  // 仅登录者本人的课件、或尚无归属（可认领）的课件才显示「编辑」入口。
+  // 编辑入口：所有者，或创建了这份未认领课件的浏览器会话（登录后）。
   const uid = session?.user?.id;
-  const canEdit = !!uid && (!rec.ownerId || rec.ownerId === uid);
+  const canEdit = canEditDeck({
+    userId: uid,
+    ownerId: rec.ownerId,
+    creatorCookieOwnsDeck: openCreatedDecks(
+      jar.get(CREATED_DECKS_COOKIE)?.value,
+      process.env.AUTH_SECRET,
+    ).includes(deck.id),
+  });
   const revealAnswers = viewerCanSeeAnswers(uid, rec.ownerId);
 
   const flat = flattenSlides(deck);
