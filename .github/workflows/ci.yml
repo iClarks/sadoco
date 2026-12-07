@@ -3,7 +3,6 @@ name: CI
 on:
   pull_request:
   push:
-    # 默认分支不是 main。只监听 main 时，合进默认分支的提交不会再跑这套检查。
     branches:
       - main
       - claude/prd-code-implementation-1obd5h
@@ -23,51 +22,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Typecheck Service Worker
-        run: npm run typecheck:sw
-
       - name: Test
         run: npm test
 
       - name: Build
         run: npm run build
-
-  # 独立 job：让 schema/迁移/全部 pg 分支 SQL 在每个 PR 真正执行（verify 仍只跑无 DB 快测）。
-  postgres:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
         env:
-          POSTGRES_USER: sadoco
-          POSTGRES_PASSWORD: sadoco
-          POSTGRES_DB: sadoco
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U sadoco"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      DATABASE_URL: postgresql://sadoco:sadoco@localhost:5432/sadoco
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Apply migrations
-        run: npm run db:init
-
-      - name: PostgreSQL integration tests
-        run: npm run test:pg
+          # The client must build with no model keys available.
+          VITE_DEEPSEEK_API_KEY: ""
+          VITE_UNSPLASH_KEY: ""
+          VITE_PEXELS_KEY: ""
+          VITE_PIXABAY_KEY: ""

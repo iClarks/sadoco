@@ -1,251 +1,222 @@
+// Import a .pptx as an editable deck: unzip (a .pptx IS a zip), parse each
+// slide's DrawingML with the browser's DOMParser, and map shapes to our
+// layouts heuristically — placeholder types drive cover/section detection,
+// paragraph geometry drives bullets vs two-col, notes ride along. The result
+// is a DeckSpec fed through the same normalizeDeck as AI output, so whatever
+// we misread stays fixable in the editor.
+//
+// JSZip is loaded on demand (it already ships as pptxgenjs's dependency).
+
+import type { DeckSpec, Slide } from '../types'
+import { t } from '../i18n'
+
+const NS_A = 'http://schemas.openxmlformats.org/drawingml/2006/main'
+const NS_P = 'http://schemas.openxmlformats.org/presentationml/2006/main'
+const NS_R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+
+interface ShapeText {
+  /** Placeholder type ('title' | 'ctrTitle' | 'subTitle' | 'body' | …) or ''. */
+  ph: string
+  /** Paragraph texts (empty ones dropped). */
+  paras: string[]
+  /** Left edge in EMU, for column detection (undefined when unpositioned). */
+  x?: number
+  w?: number
+  /** Largest run font size on the shape, centipoints (2400 = 24pt). */
+  maxSz?: number
+}
+
+/** Chrome noise that shouldn't become content: page numbers, ghost section
+ *  numerals, "3 / 13" counters, and exported corner labels like "Part 2 · …". */
+function isChromeText(s: string): boolean {
+  return /^\d{1,3}$/.test(s) || /^\d+\s*\/\s*\d+$/.test(s) || /^(part|chapter|环节|章节)\s*\d+(\s*·.*)?$/i.test(s)
+}
+
+function textOf(el: Element): string {
+  const ts = el.getElementsByTagNameNS(NS_A, 't')
+  let out = ''
+  for (const tn of Array.from(ts)) out += tn.textContent ?? ''
+  return out.trim()
+}
+
+/** All text-bearing shapes on a slide, in document order. */
+function readShapes(doc: Document): ShapeText[] {
+  const out: ShapeText[] = []
+  for (const sp of Array.from(doc.getElementsByTagNameNS(NS_P, 'sp'))) {
+    const body = sp.getElementsByTagNameNS(NS_P, 'txBody')[0] ?? sp.getElementsByTagNameNS(NS_A, 'txBody')[0]
+    if (!body) continue
+    const paras: string[] = []
+    for (const p of Array.from(body.getElementsByTagNameNS(NS_A, 'p'))) {
+      const text = textOf(p)
+      if (text && !isChromeText(text)) paras.push(text)
+    }
+    if (!paras.length) continue
+    const ph = sp.getElementsByTagNameNS(NS_P, 'ph')[0]?.getAttribute('type') ?? (sp.getElementsByTagNameNS(NS_P, 'ph')[0] ? 'body' : '')
+    const off = sp.getElementsByTagNameNS(NS_A, 'off')[0]
+    const ext = sp.getElementsByTagNameNS(NS_A, 'ext')[0]
+    let maxSz: number | undefined
+    for (const rpr of Array.from(body.getElementsByTagNameNS(NS_A, 'rPr'))) {
+      const sz = Number(rpr.getAttribute('sz'))
+      if (sz && (!maxSz || sz > maxSz)) maxSz = sz
+    }
+    out.push({
+      ph,
+      paras,
+      x: off ? Number(off.getAttribute('x')) || undefined : undefined,
+      w: ext ? Number(ext.getAttribute('cx')) || undefined : undefined,
+      maxSz,
+    })
+  }
+  return out
+}
+
+const TITLE_PH = new Set(['title', 'ctrTitle'])
+
+/** Map one slide's shapes (+notes) to the best-fitting Slide spec. */
+function toSlide(shapes: ShapeText[], note: string, index: number, total: number): Partial<Slide> & { layout: string } {
+  let titleShape = shapes.find((s) => TITLE_PH.has(s.ph))
+  const subShape = shapes.find((s) => s.ph === 'subTitle')
+  // No title placeholder (plain text boxes — incl. our own PPTX export): the
+  // shape with the biggest font is the title, if it plausibly looks like one.
+  if (!titleShape) {
+    const candidates = shapes
+      .filter((s) => !s.ph && s.paras.length === 1 && (s.maxSz ?? 0) >= 2400 && s.paras[0].length <= 60)
+      .sort((a, b) => (b.maxSz ?? 0) - (a.maxSz ?? 0))
+    titleShape = candidates[0]
+  }
+  const bodies = shapes.filter((s) => s !== titleShape && s !== subShape)
+  const title = titleShape?.paras.join(' ') ?? ''
+  const bodyParas = bodies.flatMap((s) => s.paras)
+  const base = { title: title || undefined, note: note || undefined }
+  const subtitleGuess = (): string | undefined =>
+    subShape?.paras.join(' ') ||
+    bodies.filter((s) => s.paras.length === 1 && (s.maxSz ?? 0) >= 1600 && s.paras[0].length <= 60)
+      .sort((a, b) => (b.maxSz ?? 0) - (a.maxSz ?? 0))[0]?.paras[0] ||
+    bodyParas[0]
+
+  // Center-title placeholder = a title/section slide; first page = cover.
+  const isTitleLayout = titleShape?.ph === 'ctrTitle' || (!!titleShape && !bodyParas.length)
+  if (index === 0 && (isTitleLayout || !bodyParas.length || (titleShape && (titleShape.maxSz ?? 0) >= 4000))) {
+    return { layout: 'cover', ...base, subtitle: subtitleGuess() }
+  }
+  if (index === total - 1 && bodyParas.length <= 1 && /谢谢|感谢|thank|q\s*&\s*a|q&a/i.test(title + bodyParas.join(''))) {
+    return { layout: 'end', ...base, subtitle: bodyParas[0] }
+  }
+  if (isTitleLayout) {
+    return { layout: 'section', ...base, subtitle: subtitleGuess() }
+  }
+
+  // Two body placeholders with real content = the classic two-content layout
+  // (placeholder geometry often lives only in the slide layout, so position
+  // can't be trusted for these).
+  const phCols = bodies.filter((s) => s.ph && s.paras.length >= 2)
+  const col = (s: ShapeText) => ({ heading: s.paras[0], bullets: s.paras.slice(1) })
+  if (phCols.length === 2) {
+    const [a, b] = phCols
+    return { layout: 'two-col', ...base, left: col(a), right: col(b) }
+  }
+  // Plain text boxes: two clearly side-by-side multi-paragraph shapes → two-col.
+  const positioned = bodies.filter((s) => s.x !== undefined && s.paras.length >= 2)
+  if (positioned.length === 2) {
+    const [a, b] = [...positioned].sort((p, q) => (p.x ?? 0) - (q.x ?? 0))
+    const gapApart = a.w !== undefined ? (b.x ?? 0) >= (a.x ?? 0) + a.w * 0.8 : (b.x ?? 0) - (a.x ?? 0) > 2_000_000
+    if (gapApart) return { layout: 'two-col', ...base, left: col(a), right: col(b) }
+  }
+
+  // One long narrative paragraph → prose page; otherwise bullet list.
+  if (bodyParas.length === 1 && bodyParas[0].length > 60) {
+    return { layout: 'image-text', ...base, body: bodyParas[0] }
+  }
+  return { layout: 'bullets', ...base, bullets: bodyParas }
+}
+
+/** Notes text, minus slide-number/date placeholders. */
+function readNotes(doc: Document): string {
+  const parts: string[] = []
+  for (const sp of Array.from(doc.getElementsByTagNameNS(NS_P, 'sp'))) {
+    const ph = sp.getElementsByTagNameNS(NS_P, 'ph')[0]?.getAttribute('type') ?? ''
+    if (ph === 'sldNum' || ph === 'dt' || ph === 'ftr' || ph === 'sldImg') continue
+    const text = textOf(sp)
+    if (text) parts.push(text)
+  }
+  return parts.join('\n').trim()
+}
+
+async function parseXml(zip: import('jszip'), path: string): Promise<Document | null> {
+  const file = zip.file(path)
+  if (!file) return null
+  const xml = await file.async('string')
+  const doc = new DOMParser().parseFromString(xml, 'application/xml')
+  return doc.getElementsByTagName('parsererror').length ? null : doc
+}
+
+/** Slide paths in true presentation order (falls back to numeric file order). */
+async function slidePaths(zip: import('jszip')): Promise<string[]> {
+  const numeric = Object.keys(zip.files)
+    .filter((p) => /^ppt\/slides\/slide\d+\.xml$/.test(p))
+    .sort((a, b) => Number(a.match(/\d+/)![0]) - Number(b.match(/\d+/)![0]))
+  const pres = await parseXml(zip, 'ppt/presentation.xml')
+  const rels = await parseXml(zip, 'ppt/_rels/presentation.xml.rels')
+  if (!pres || !rels) return numeric
+  const relMap = new Map<string, string>()
+  for (const rel of Array.from(rels.getElementsByTagName('Relationship'))) {
+    relMap.set(rel.getAttribute('Id') ?? '', rel.getAttribute('Target') ?? '')
+  }
+  const ordered: string[] = []
+  for (const sld of Array.from(pres.getElementsByTagNameNS(NS_P, 'sldId'))) {
+    const target = relMap.get(sld.getAttributeNS(NS_R, 'id') ?? '')
+    if (target) ordered.push(`ppt/${target.replace(/^\.?\//, '').replace(/^ppt\//, '')}`)
+  }
+  return ordered.length ? ordered : numeric
+}
+
+/** The slide's notes page, resolved through its relationship file. */
+async function notesFor(zip: import('jszip'), slidePath: string): Promise<string> {
+  const name = slidePath.split('/').pop()!
+  const rels = await parseXml(zip, `ppt/slides/_rels/${name}.rels`)
+  if (!rels) return ''
+  for (const rel of Array.from(rels.getElementsByTagName('Relationship'))) {
+    if (!(rel.getAttribute('Type') ?? '').endsWith('/notesSlide')) continue
+    const target = (rel.getAttribute('Target') ?? '').replace(/^\.\.\//, 'ppt/')
+    const doc = await parseXml(zip, target)
+    if (doc) return readNotes(doc)
+  }
+  return ''
+}
+
 /**
- * .pptx (OOXML) 解析：抽取「文本 + 图片 + 结构」。
- *
- * .pptx 即 zip + XML：presentation.xml 定幻灯片顺序，slideN.xml 存形状文本与图片引用，
- * slideN.xml.rels 把图片关系 id 映射到 ppt/media 下的资源。这里做务实抽取（非逐像素还原），
- * 对异常/复杂结构尽量降级而非抛错（见 docs/08 与 F6「改造非 1:1 复刻」）。
+ * Parse a .pptx into a DeckSpec (throws a localized error on non-pptx input).
+ * Run the result through normalizeDeck before saving.
  */
-import JSZip from "jszip";
-import { XMLParser } from "fast-xml-parser";
-
-export interface ParsedImage {
-  data: Uint8Array;
-  contentType: string;
-}
-
-export interface ParsedSlide {
-  title?: string;
-  /** 每个文本形状的段落组（多段→列表，单段→正文） */
-  bodies: string[][];
-  images: ParsedImage[];
-}
-
-export interface ParsedPptx {
-  title?: string;
-  slides: ParsedSlide[];
-}
-
-const MAX_SLIDES = 100;
-const MAX_IMAGES_PER_SLIDE = 8;
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-const MAX_TOTAL_DECOMPRESSED = 200 * 1024 * 1024; // 解压总预算，抵御 zip 炸弹
-const MAX_XML_BYTES = 20 * 1024 * 1024;
-
-const parser = new XMLParser({
-  ignoreAttributes: false,
-  attributeNamePrefix: "@_",
-  removeNSPrefix: false,
-});
-
-function arr<T>(x: T | T[] | undefined | null): T[] {
-  if (x == null) return [];
-  return Array.isArray(x) ? x : [x];
-}
-
-/** 解析 rels 的 Target（相对于该部件所在目录），处理 ../ 与 ./。 */
-function resolveTarget(baseDir: string, target: string): string {
-  if (target.startsWith("/")) return target.replace(/^\/+/, "");
-  const stack: string[] = [];
-  for (const seg of (baseDir + target).split("/")) {
-    if (seg === "" || seg === ".") continue;
-    if (seg === "..") stack.pop();
-    else stack.push(seg);
-  }
-  return stack.join("/");
-}
-
-function contentTypeFor(path: string): string | null {
-  const ext = path.toLowerCase().split(".").pop() ?? "";
-  switch (ext) {
-    case "png":
-      return "image/png";
-    case "jpg":
-    case "jpeg":
-      return "image/jpeg";
-    case "gif":
-      return "image/gif";
-    case "webp":
-      return "image/webp";
-    case "bmp":
-      return "image/bmp";
-    // 故意不支持 svg：SVG 可内联脚本，作为同源资源直链打开会造成存储型 XSS，直接跳过。
-    default:
-      return null; // svg / emf / wmf 等跳过
-  }
-}
-
-
-/** 从 txBody 抽取段落文本（每段把所有 run / 字段的 a:t 拼接；a:br 转为空格分隔）。 */
-function paragraphsFromTxBody(txBody: unknown): string[] {
-  if (!txBody || typeof txBody !== "object") return [];
-  const paras = arr((txBody as Record<string, unknown>)["a:p"]);
-  const out: string[] = [];
-  for (const p of paras) {
-    if (!p || typeof p !== "object") continue;
-    const po = p as Record<string, unknown>;
-    // a:r（普通 run）与 a:fld（页码/日期等字段）都含 a:t
-    const nodes = [...arr(po["a:r"]), ...arr(po["a:fld"])];
-    let text = "";
-    for (const n of nodes) {
-      const t = n && typeof n === "object" ? (n as Record<string, unknown>)["a:t"] : undefined;
-      if (typeof t === "string") text += t;
-      else if (typeof t === "number") text += String(t);
-    }
-    const trimmed = text.replace(/\uE000/g, " ").replace(/\s+/g, " ").trim();
-    if (trimmed) out.push(trimmed);
-  }
-  return out;
-}
-
-function placeholderType(sp: Record<string, unknown>): string | undefined {
-  const nv = sp["p:nvSpPr"] as Record<string, unknown> | undefined;
-  const nvPr = nv?.["p:nvPr"] as Record<string, unknown> | undefined;
-  const ph = nvPr?.["p:ph"] as Record<string, unknown> | undefined;
-  const t = ph?.["@_type"];
-  return typeof t === "string" ? t : ph !== undefined ? "body" : undefined;
-}
-
-/** 递归收集节点下的所有 p:sp 与 p:pic（spTree 可能含 group）。 */
-function collectShapes(node: unknown, sps: Record<string, unknown>[], pics: Record<string, unknown>[]) {
-  if (!node || typeof node !== "object") return;
-  const obj = node as Record<string, unknown>;
-  for (const sp of arr(obj["p:sp"])) sps.push(sp as Record<string, unknown>);
-  for (const pic of arr(obj["p:pic"])) pics.push(pic as Record<string, unknown>);
-  for (const grp of arr(obj["p:grpSp"])) collectShapes(grp, sps, pics);
-}
-
-export async function parsePptx(data: Uint8Array | ArrayBuffer): Promise<ParsedPptx> {
-  let zip: JSZip;
+export async function importPptx(data: ArrayBuffer, fileName: string): Promise<DeckSpec> {
+  const { default: JSZip } = await import('jszip')
+  let zip: import('jszip')
   try {
-    zip = await JSZip.loadAsync(data);
+    zip = await JSZip.loadAsync(data)
   } catch {
-    throw new Error("无法读取该文件，请确认是有效的 .pptx");
+    throw new Error(t('imp.notPptx'))
   }
+  const paths = await slidePaths(zip)
+  if (!paths.length) throw new Error(t('imp.notPptx'))
 
-  // 解压预算：按中央目录记录的未压缩大小累加，超限即中止（防 zip 炸弹）。
-  let budget = 0;
-  const uncompressedSize = (f: unknown): number =>
-    (f as { _data?: { uncompressedSize?: number } })?._data?.uncompressedSize ?? 0;
-  const chargeBudget = (n: number) => {
-    budget += n;
-    if (budget > MAX_TOTAL_DECOMPRESSED) throw new Error("文件内容过大，无法导入");
-  };
-
-  const readText = async (path: string): Promise<string | null> => {
-    const f = zip.file(path);
-    if (!f) return null;
-    const size = uncompressedSize(f);
-    if (size > MAX_XML_BYTES) throw new Error("文件内容过大，无法导入");
-    chargeBudget(size);
-    return f.async("string");
-  };
-
-  const presXml = await readText("ppt/presentation.xml");
-  const presRels = await readText("ppt/_rels/presentation.xml.rels");
-  if (!presXml || !presRels) throw new Error("不是有效的 PPT 演示文稿（缺少 presentation 部件）");
-
-  // rId -> slide 路径
-  const relsDoc = parser.parse(presRels);
-  const relMap = new Map<string, string>();
-  for (const rel of arr((relsDoc?.Relationships as Record<string, unknown>)?.["Relationship"])) {
-    const r = rel as Record<string, string>;
-    if (r["@_Id"] && r["@_Target"]) relMap.set(r["@_Id"], r["@_Target"]);
+  const slides: Array<Partial<Slide> & { layout: string }> = []
+  for (let i = 0; i < paths.length; i++) {
+    const doc = await parseXml(zip, paths[i])
+    if (!doc) continue
+    const shapes = readShapes(doc)
+    const note = await notesFor(zip, paths[i])
+    // Fully empty pages (pure imagery) still become an editable placeholder.
+    slides.push(
+      shapes.length
+        ? toSlide(shapes, note, i, paths.length)
+        : { layout: 'bullets', title: `${t('imp.untitledPage')} ${i + 1}`, bullets: [], note: note || undefined },
+    )
   }
+  if (!slides.length) throw new Error(t('imp.noSlides'))
 
-  // 按 presentation.xml 的 sldIdLst 顺序取 slide
-  const presDoc = parser.parse(presXml);
-  const sldIdLst = (presDoc?.["p:presentation"] as Record<string, unknown>)?.["p:sldIdLst"] as
-    | Record<string, unknown>
-    | undefined;
-  const slideRefs = arr(sldIdLst?.["p:sldId"]).map((s) => {
-    const o = s as Record<string, string>;
-    return o["@_r:id"];
-  });
-
-  const slidePaths: string[] = [];
-  for (const rid of slideRefs) {
-    const target = rid ? relMap.get(rid) : undefined;
-    if (!target) continue;
-    // presentation.xml.rels 的 Target 相对于 ppt/
-    slidePaths.push(resolveTarget("ppt/", target));
+  const coverTitle = slides[0]?.title
+  return {
+    title: coverTitle || fileName.replace(/\.pptx$/i, ''),
+    slides,
   }
-  // 兜底：若顺序解析失败，直接按文件名收集
-  if (slidePaths.length === 0) {
-    Object.keys(zip.files)
-      .filter((p) => /^ppt\/slides\/slide\d+\.xml$/.test(p))
-      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-      .forEach((p) => slidePaths.push(p));
-  }
-
-  const slides: ParsedSlide[] = [];
-  for (const path of slidePaths.slice(0, MAX_SLIDES)) {
-    const raw = await readText(path);
-    if (!raw) continue;
-    // 段内软换行 <a:br/> → 带占位符的 run，保留断行位置（paragraphsFromTxBody 再转空格）
-    const xml = raw
-      .replace(/<a:br\b[^>]*\/>/g, "<a:r><a:t>\uE000</a:t></a:r>")
-      .replace(/<a:br\b[^>]*>[\s\S]*?<\/a:br>/g, "<a:r><a:t>\uE000</a:t></a:r>");
-    const doc = parser.parse(xml);
-    const spTree = ((doc?.["p:sld"] as Record<string, unknown>)?.["p:cSld"] as Record<string, unknown>)?.[
-      "p:spTree"
-    ];
-    const sps: Record<string, unknown>[] = [];
-    const pics: Record<string, unknown>[] = [];
-    collectShapes(spTree, sps, pics);
-
-    let title: string | undefined;
-    const bodies: string[][] = [];
-    for (const sp of sps) {
-      const paras = paragraphsFromTxBody(sp["p:txBody"]);
-      if (paras.length === 0) continue;
-      const ph = placeholderType(sp);
-      if (!title && (ph === "title" || ph === "ctrTitle")) {
-        title = paras.join(" ");
-      } else {
-        bodies.push(paras);
-      }
-    }
-
-    // 图片：解析该 slide 的 rels，blip r:embed -> media 路径
-    const slideRels = await readText(
-      path.replace(/slides\/([^/]+)$/, "slides/_rels/$1.rels"),
-    );
-    const slideRelMap = new Map<string, string>();
-    if (slideRels) {
-      const sd = parser.parse(slideRels);
-      for (const rel of arr((sd?.Relationships as Record<string, unknown>)?.["Relationship"])) {
-        const r = rel as Record<string, string>;
-        if (r["@_Id"] && r["@_Target"]) slideRelMap.set(r["@_Id"], r["@_Target"]);
-      }
-    }
-    const images: ParsedImage[] = [];
-    for (const pic of pics.slice(0, MAX_IMAGES_PER_SLIDE)) {
-      const blipFill = pic["p:blipFill"] as Record<string, unknown> | undefined;
-      const blip = blipFill?.["a:blip"] as Record<string, string> | undefined;
-      const embed = blip?.["@_r:embed"];
-      const target = embed ? slideRelMap.get(embed) : undefined;
-      if (!target) continue;
-      // slideN.xml.rels 的 Target 相对于该 slide 所在目录（ppt/slides/）
-      const mediaPath = resolveTarget(path.replace(/[^/]+$/, ""), target);
-      const ct = contentTypeFor(mediaPath);
-      if (!ct) continue;
-      const file = zip.file(mediaPath);
-      if (!file) continue;
-      if (uncompressedSize(file) > MAX_IMAGE_BYTES) continue; // 解压前按大小跳过
-      chargeBudget(uncompressedSize(file));
-      const bytes = await file.async("uint8array");
-      if (bytes.byteLength > MAX_IMAGE_BYTES) continue;
-      images.push({ data: bytes, contentType: ct });
-    }
-
-    slides.push({ title, bodies, images });
-  }
-
-  if (slides.length === 0) {
-    throw new Error("未能从该 PPT 中解析出任何幻灯片内容");
-  }
-
-  // 文稿标题：用第一页标题
-  const title = slides.find((s) => s.title)?.title;
-  return { title, slides };
 }
