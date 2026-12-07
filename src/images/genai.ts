@@ -4,7 +4,7 @@
 // slide so it survives replays, exports and PPTX embedding without re-billing.
 
 import type { Deck, Slide, SlideBg } from '../types'
-import type { LlmSettings } from '../llm/settings'
+import { DEFAULT_SETTINGS, type LlmSettings } from '../llm/settings'
 import { t } from '../i18n'
 
 export function genImageConfigured(settings: LlmSettings): boolean {
@@ -36,7 +36,7 @@ export async function generateSlideImage(
   signal?: AbortSignal,
 ): Promise<SlideBg> {
   const cfg = settings.imageGen
-  const model = cfg.model.trim() || 'dall-e-3'
+  const model = cfg.model.trim() || DEFAULT_SETTINGS.imageGen.model
   // Landscape size by model family: gpt-image-* accepts 1024x1024 / 1536x1024 /
   // 1024x1536 / auto and returned HTTP 400 for the dall-e-3 size on every call.
   const size = /^gpt-image/i.test(model) ? '1536x1024' : /^dall-e-3/i.test(model) ? '1792x1024' : '1024x1024'

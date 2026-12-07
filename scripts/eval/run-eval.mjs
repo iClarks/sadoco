@@ -134,7 +134,7 @@ async function collectDecks(page, base) {
   await page.evaluate((c) => {
     localStorage.setItem('ppt2html.settings.v1', JSON.stringify({
       provider: 'openai',
-      anthropic: { baseUrl: 'https://api.anthropic.com', apiKey: '', model: 'claude-opus-4-8' },
+      anthropic: { baseUrl: 'https://api.anthropic.com', apiKey: '', model: 'claude-opus-5-5' },
       openai: { baseUrl: c.base, apiKey: c.key, model: c.model },
       thinking: false,
       images: { enabled: false, mode: 'abstract', abstractStyle: 'auto', unsplashKey: '', pexelsKey: '', pixabayKey: '' },

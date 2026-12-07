@@ -363,8 +363,8 @@ const DICT: Record<string, Entry> = {
   'guided.willUseSystem': { zh: '将使用系统提供的 DeepSeek · {model}（免填 Key）', en: 'Will use the system DeepSeek · {model} (no key needed)' },
   'guided.willUse': { zh: '将使用 {host} 上的 {model}', en: 'Will use {model} on {host}' },
   'guided.warnNoKey': {
-    zh: '⚠ 该服务尚未配置 API Key，请点「更多设置」填写后再生成（DeepSeek 可免填，由系统提供）。',
-    en: '⚠ No API key for this provider yet — add one under “More settings” (DeepSeek needs none; it’s system-provided).',
+    zh: '⚠ 该服务尚未配置 API Key，请点「更多设置」填写后再生成。',
+    en: '⚠ No API key for this provider yet — add one under “More settings”.',
   },
   'guided.qTitle': { zh: '回答 1~2 个关键问题', en: 'Answer 1–2 quick questions' },
   'guided.qSub': {
@@ -704,8 +704,8 @@ const DICT: Record<string, Entry> = {
   'settings.thinkingMode': { zh: '思考模式', en: 'Thinking mode' },
   'settings.thinkingLabel': { zh: '开启思考 / 推理（更深入，但更慢）', en: 'Enable thinking / reasoning (deeper, but slower)' },
   'settings.thinkingHint': {
-    zh: '仅对支持思考模式的模型生效，如 DeepSeek V4（v4-flash / v4-pro）。',
-    en: 'Only applies to models that support it, e.g. DeepSeek V4 (v4-flash / v4-pro).',
+    zh: '仅对支持思考模式的模型生效，如 DeepSeek（deepseek-flash / deepseek-v4-pro）。',
+    en: 'Only applies to models that support it, e.g. DeepSeek (deepseek-flash / deepseek-v4-pro).',
   },
   'settings.bgImages': { zh: '页面背景图', en: 'Slide backgrounds' },
   'settings.bgLabel': { zh: '自动为每页配一张相关的淡背景图', en: 'Add a subtle, relevant background image to each slide' },
@@ -757,7 +757,7 @@ const DICT: Record<string, Entry> = {
   },
   'settings.imageGenBase': { zh: '接口地址,如 https://api.openai.com/v1', en: 'Base URL, e.g. https://api.openai.com/v1' },
   'settings.imageGenKey': { zh: 'API Key', en: 'API key' },
-  'settings.imageGenModel': { zh: '模型,如 dall-e-3', en: 'Model, e.g. dall-e-3' },
+  'settings.imageGenModel': { zh: '模型,如 gpt-image-2.6-sunburst', en: 'Model, e.g. gpt-image-2.6-sunburst' },
   'settings.branding': { zh: '署名信息（人 / 单位 / Logo）', en: 'Branding (presenter / org / logo)' },
   'settings.brandingHint': {
     zh: '填一次作为全局默认，新课件自动带上；每份课件也可在编辑器里单独覆盖。日期默认用生成当天。会显示在封面/结束页与每页角落。',

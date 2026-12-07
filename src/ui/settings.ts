@@ -17,13 +17,13 @@ import { t } from '../i18n'
 
 const PROVIDER_HINTS: Record<Provider, { base: string; model: string; noteKey: string }> = {
   anthropic: {
-    base: 'https://api.anthropic.com',
-    model: 'claude-opus-4-8',
+    base: DEFAULT_SETTINGS.anthropic.baseUrl,
+    model: DEFAULT_SETTINGS.anthropic.model,
     noteKey: 'settings.note.anthropic',
   },
   openai: {
-    base: 'https://api.openai.com/v1',
-    model: 'gpt-4o-mini',
+    base: DEFAULT_SETTINGS.openai.baseUrl,
+    model: DEFAULT_SETTINGS.openai.model,
     noteKey: 'settings.note.openai',
   },
 }
