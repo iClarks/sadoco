@@ -6,7 +6,7 @@
 // Keep the limits in sync with llm/prompt.ts §8 (单页容量·务必防溢出) and
 // scripts/eval/score.mjs — three views of the same contract.
 
-import type { Deck, Slide, SlideLayout } from '../types'
+import type { Deck, DeckIntent, Slide, SlideLayout } from '../types'
 
 const LIMITS = {
   title: 20,
@@ -55,8 +55,14 @@ export interface SlideIssues {
   issues: string[]
 }
 
+/** A must-include point already on the slide is an anchor. Don't demand a made-up number. */
+function coveredByIntent(text: string, intent?: DeckIntent): boolean {
+  if (!intent) return false
+  return intent.mustInclude.some((item) => item.length >= 2 && text.includes(item))
+}
+
 /** Check one slide; returns actionable critiques (empty = clean). */
-export function slideIssues(s: Slide): string[] {
+export function slideIssues(s: Slide, intent?: DeckIntent): string[] {
   const out: string[] = []
   if (s.title && len(s.title) > LIMITS.title) out.push(`标题 ${len(s.title)} 字，超过 ${LIMITS.title} 字上限，请压缩且不丢关键信息`)
   if (s.subtitle && len(s.subtitle) > LIMITS.subtitle) out.push(`副标题 ${len(s.subtitle)} 字，超过 ${LIMITS.subtitle} 字上限`)
@@ -112,9 +118,11 @@ export function slideIssues(s: Slide): string[] {
     }
   }
 
-  // Concreteness (§5) — quote pages are exempt (the attributed line IS the anchor).
-  if (CONTENT_LAYOUTS.has(s.layout) && !hasNumberAnchor(slideText(s))) {
-    out.push('本页没有任何具体锚点（数字/年份/百分比/可指名案例）——请补一个真实的；不确定的数据用生动类比替代，绝不编造')
+  // Concreteness (§5). Quote pages are exempt. A must-include fact the user
+  // asked for also counts — refine must not invent a statistic to "fix" it.
+  const text = slideText(s)
+  if (CONTENT_LAYOUTS.has(s.layout) && !hasNumberAnchor(text) && !coveredByIntent(text, intent)) {
+    out.push('本页缺少具体锚点（数字/年份/百分比，或用户必讲点里的事实）——优先补用户已经给出的事实；没有可靠数字时用一个可照做的例子，绝不编造统计')
   }
   // Speaker note (§6) on content pages.
   if (CONTENT_LAYOUTS.has(s.layout) && strip(s.note).length < 20) {
@@ -127,7 +135,7 @@ export function slideIssues(s: Slide): string[] {
 export function deckIssues(deck: Deck): SlideIssues[] {
   const out: SlideIssues[] = []
   deck.slides.forEach((s, i) => {
-    const issues = slideIssues(s)
+    const issues = slideIssues(s, deck.intent)
     if (issues.length) out.push({ index: i, title: strip(s.title || s.value || s.text || `第 ${i + 1} 页`), issues })
   })
   return out

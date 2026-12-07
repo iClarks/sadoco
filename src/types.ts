@@ -142,6 +142,13 @@ export interface Deck {
    * and exports never embed it.
    */
   material?: string
+  /**
+   * The intent brief this deck was generated from (audience, purpose,
+   * must-include points). Local-only, same contract as `material`: share
+   * links never carry it. Later rewrites use it so a "fix this slide" pass
+   * cannot drift into a generic deck.
+   */
+  intent?: DeckIntent
 }
 
 /** The loose shape we accept from the model before normalization. */
@@ -155,6 +162,37 @@ export interface DeckSpec {
 export interface Clarification {
   question: string
   answer: string
+}
+
+/** What kind of deck the user is actually asking for. Drives the arc, not a costume. */
+export type DeckPurpose = 'teach' | 'persuade' | 'report' | 'story' | 'explain'
+
+/** A gap still worth a single question. Empty means: stop asking and plan. */
+export type IntentGap = 'audience' | 'purpose' | 'focus'
+
+/**
+ * Structured read of "the deck in the user's head". Built before any slide
+ * is planned, confirmed on the structure step, and copied into every prompt.
+ */
+export interface DeckIntent {
+  purpose: DeckPurpose
+  /** Who the deck is for, in the user's words when we have them. */
+  audience?: string
+  /** What the listener should be able to do, decide, or remember. */
+  outcome?: string
+  /** Points that must show up in slide body copy, not only on the cover. */
+  mustInclude: string[]
+  /** Things the user told us to leave out. */
+  avoid: string[]
+  /**
+   * Minutes parsed from the topic itself, only when the duration control was
+   * left on auto. Never contradicts an explicit duration.
+   */
+  mentionedMinutes?: number
+  /** low = a bare label; high = specific enough to skip extra questions. */
+  specificity: 'low' | 'medium' | 'high'
+  /** At most two. High specificity ignores these and goes straight to structure. */
+  gaps: IntentGap[]
 }
 
 export interface GenerateOptions {
@@ -177,12 +215,18 @@ export interface GenerateOptions {
   understanding?: string
   /** Whether to generate rich, detailed page content (vs. a concise framework). */
   richContent?: boolean
+  /** The deck the user has in mind. Present on every generation path. */
+  intent?: DeckIntent
+  /** Quick path skips outline confirmation; the prompt must still commit. */
+  quick?: boolean
 }
 
-/** One AI-generated clarifying question with quick-pick suggestions. */
+/** One clarifying question with quick-pick suggestions. `gap` is local-only. */
 export interface ClarifyQuestion {
   question: string
   options?: string[]
+  /** Which intent hole this question fills, so the answer becomes a field. */
+  gap?: IntentGap
 }
 
 /** One slide in the pre-generation outline the user reviews and edits. */
@@ -214,6 +258,11 @@ export interface Section {
 export interface Structure {
   /** AI's one-line restatement of the user's intent (editable). */
   understanding?: string
+  /** Purpose the structure was planned for. Editable as chips. */
+  purpose?: DeckPurpose
+  audience?: string
+  outcome?: string
+  mustInclude?: string[]
   title: string
   subtitle?: string
   theme: ThemeName

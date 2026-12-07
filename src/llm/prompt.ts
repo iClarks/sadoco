@@ -1,10 +1,11 @@
 import type { GenerateOptions } from '../types'
+import { intentContract } from './intent'
 
 // The system prompt defines the JSON contract and the design intent.
 // Keeping the schema description tight and example-driven yields far more
 // reliable output than a loose "make a presentation" instruction.
 
-export const DECK_SCHEMA_GUIDE = `你是一位顶尖的课件设计专家。根据用户给出的一句话主题，输出一份结构清晰、信息密度得当、适合"像 PPT 一样逐页讲解"的课件。
+export const DECK_SCHEMA_GUIDE = `你是一位顶尖的课件设计专家。你的任务不是「围绕主题写一份好看的通用课件」，而是还原用户心中已经想要的那一份：听众、目的、必讲点和取舍都要落在每一页上。信息不够时，根据主题本身做明确取舍并在全篇保持一致，不要写成面面俱到的综述。
 
 严格只输出一个 JSON 对象，不要输出任何解释、前言或 Markdown 代码块标记。JSON 结构如下：
 
@@ -34,15 +35,21 @@ export const DECK_SCHEMA_GUIDE = `你是一位顶尖的课件设计专家。根�
 
 设计规则：
 1. 第一页必须是 cover，最后一页必须是 end。
-2. 总页数 8~14 页；用章节(section)把内容分成 2~4 个部分，让讲解有节奏。
+2. 页数服从用户给出的期望页数或分享时长；用户没给时，短主题 8~12 页。若本次只生成其中一段，以该段的页数为准，不要凑满一整份。用章节(section)把内容分成 2~4 个部分（篇幅长可到 5~7 个）。部分必须服务于用户的目的，不要套「背景 / 概念 / 应用 / 展望」。
 3. 【版式看内容形态选择】不是为了花哨：
    - 有一个真实数字支撑的结论 → big-number；多个并列的关键数字 → stats；流程 / 步骤 / 发展历程 → timeline；
    - 两三个方案或做法的取舍 → comparison(好坏分明时标 tone)；正反两面 / 理论 vs 实践 / 之前 vs 之后 → two-col；
    - 权威定义、名言、用户原话 → quote；需要一段连贯叙述的背景 / 故事 → image-text；并列的 3~5 个观点 → bullets。
    不要连续超过 2 页 bullets。一份约 10 页的课件通常应有一页制造记忆点(big-number 或 quote)和一页制造结构感(timeline 或 comparison)——但仅在内容真的适合时用，不硬凑。
 4. 【观点句，不是小标题】每条 bullet 必须是一个完整的判断句(有主语、有论断)，表达一个观点或事实：写「短视频把用户平均注意力压缩到了 8 秒」，不写「注意力碎片化」。标题有力；用 **加粗** 强调每页 1~2 个关键词(会被渲染)。
-5. 【具体性硬指标】每个内容页至少包含一个具体锚点：真实数字 / 可指名的案例(公司、人物、事件、年份) / 生动的类比或反例。禁止「提升效率」「加强管理」这类无信息量的套话——能写「Netflix 用 A/B 测试把留存提升约 20%」，就不要写「数据驱动决策很重要」。**不确定的数据宁可用类比替代，绝不编造精确数字或名言**；big-number / quote 只在有真实依据时使用，并在 caption / author 注明出处。
-6. 【讲述有弧线 + 备注到位】开场用钩子(反常识事实 / 提问 / 场景)，中间循序展开，收尾给行动建议或升华——像一位优秀老师在讲课。**每个内容页都写讲者备注 note**：用**可直接念出来的口语句子**写 2~3 句(完整句、演讲口吻，不是"介绍…/强调…"式提示)，把本页核心观点展开——给出理由、例子或数字的含义，最后可加一个向听众提的互动问题。
+5. 【具体，而且是这份课件需要的具体】每个内容页至少有一个锚点，优先顺序：用户素材或必讲点里的事实 > 听众能照做的步骤或认得的场景 > 你有把握的公认事实。禁止为了显得具体而编造精确数字、名言，或塞入与用户目的无关的名企案例。没有可靠数字时，用一个贯穿的小例子，不要写「提升效率」「加强管理」「非常重要」。big-number / quote 只在有真实依据时使用，并在 caption / author 注明出处；没有依据就改用别的版式。
+6. 【弧线跟用途走，备注能念】用途以用户意图为准；没写明时按主题判断，全篇只用一种，不要混成万能模板。
+   - teach（教学 / 培训 / 课堂）：学习目标 → 只讲达成目标所必需的内容 → 讲清做法 → 例子 → 练习或迁移 → 带走。不要写成百科。
+   - explain（把一件事讲明白）：钩子 → 核心机制 → 一个贯穿例子 → 常见误区 → 一句话带走。不要硬加课堂练习。
+   - persuade（提案 / 路演 / 说服）：对方的问题 → 洞察 → 方案 → 证据 → 明确请求。
+   - report（汇报 / 复盘）：结论先行 → 依据 → 含义 → 下一步。不要从「什么是」讲起。
+   - story（叙事 / 历史）：场景 → 转折 → 这件事为什么跟听众有关。
+   **每个内容页都写讲者备注 note**：用可直接念出来的口语句子写 2~3 句（完整句，不是「介绍…/强调…」式提示），把本页核心观点展开，最后可加一个向听众提的问题。
 7. theme 根据主题气质选择：科技/商业→aurora 或 noir；人文/教育→ink、sunrise 或 sand（暖色纸感）；自然/健康→forest；情感/创意/营销→rose（明艳玫红）。
 8. 【单页容量·务必防溢出】每一页内容必须能在一张 16:9 幻灯片内完整显示，绝不能塞满或溢出。严格遵守以下上限，宁可精简也不要超：
    - 标题 ≤ 20 字，副标题/导语 ≤ 30 字。
@@ -56,7 +63,8 @@ export const DECK_SCHEMA_GUIDE = `你是一位顶尖的课件设计专家。根�
    - stats：2~4 个；value 极短；label ≤ 12 字。
    同时守住下限：bullets 页 ≥ 3 条、two-col 每栏 ≥ 2 条——单页不能稀到只有一两句套话。
    即使要求"详实丰富"，也要靠**措辞更具体**与**多分几页**来体现，而不是把单页撑爆。
-9. 【输出语言】除 imageQuery（必须英文）外，所有输出文字（标题 / 要点 / 备注 / 结束语等）与主题使用同一种语言：中文主题全中文，英文主题全英文。`
+9. 【输出语言】除 imageQuery（必须英文）外，所有输出文字（标题 / 要点 / 备注 / 结束语等）与主题使用同一种语言：中文主题全中文，英文主题全英文。
+10. 【忠于意图】若用户消息中有「课件意图」：听众、目的、必讲点是硬约束。必讲点必须出现在具体页面的正文里，不能只在封面提一句，也不能换成另一个例子。用户没给的事实不要脑补成用户自己的案例。`
 
 /** Hard cap on pasted material entering a prompt (the UI enforces it too). */
 export const MATERIAL_MAX_CHARS = 8000
@@ -68,7 +76,13 @@ export function buildSystemPrompt(): string {
 /** Topic + options + clarification answers, shared by the outline and deck prompts. */
 export function contextBlock(topic: string, opts: GenerateOptions): string {
   const lines: string[] = [`主题：${topic}`]
-  if (opts.understanding) lines.push(`需求理解（请据此还原用户想法）：${opts.understanding}`)
+  const contract = intentContract(opts.intent)
+  if (contract) lines.push('', contract)
+  if (opts.understanding) {
+    lines.push(
+      `需求理解（用户确认过的说法；若与上面的意图条目冲突，以意图条目为准）：${opts.understanding}`,
+    )
+  }
   if (opts.audience) lines.push(`目标听众：${opts.audience}`)
   if (opts.tone) lines.push(`语气风格：${opts.tone}`)
   if (opts.durationMinutes) lines.push(`分享时长：约 ${opts.durationMinutes} 分钟（据此把控信息量与节奏）`)
@@ -110,5 +124,8 @@ export function contextBlock(topic: string, opts: GenerateOptions): string {
 }
 
 export function buildUserPrompt(topic: string, opts: GenerateOptions): string {
-  return `${contextBlock(topic, opts)}\n\n请输出符合上述 schema 的 JSON 课件。只输出 JSON。`
+  const tail = opts.quick
+    ? '用户选择了快速生成，不会再逐步确认大纲。请严格按「课件意图」成稿：做出明确取舍，写用户心里的那一版，不要面面俱到的综述。只输出 JSON。'
+    : '请输出符合上述 schema 的 JSON 课件。只输出 JSON。'
+  return `${contextBlock(topic, opts)}\n\n${tail}`
 }

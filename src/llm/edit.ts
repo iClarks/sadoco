@@ -4,6 +4,7 @@ import { requestText } from './client'
 import { extractJson } from './extractJson'
 import { normalizeSlide } from '../render/normalize'
 import { DECK_SCHEMA_GUIDE } from './prompt'
+import { intentContract } from './intent'
 import { sliceMaterial, SLICE_THRESHOLD } from '../lib/materialSlice'
 import { t } from '../i18n'
 
@@ -24,9 +25,11 @@ export async function regenerateSlide(
   signal?: AbortSignal,
 ): Promise<Slide> {
   const slide = deck.slides[index]
+  const faithful = intentContract(deck.intent)
   const user =
     `课件主题：${deck.prompt || deck.title}\n` +
     `课件标题：${deck.title}${deck.subtitle ? `（${deck.subtitle}）` : ''}\n` +
+    (faithful ? `${faithful}\n` : '') +
     `配色主题：${deck.theme}\n` +
     `这一页的版式(layout)：${slide.layout}（必须保持不变）\n` +
     `这一页当前内容：${JSON.stringify(slide)}\n\n` +
@@ -90,9 +93,11 @@ export async function relayoutSlide(
   signal?: AbortSignal,
 ): Promise<Slide> {
   const slide = deck.slides[index]
+  const faithful = intentContract(deck.intent)
   const user =
     `课件主题：${deck.prompt || deck.title}\n` +
     `课件标题：${deck.title}${deck.subtitle ? `（${deck.subtitle}）` : ''}\n` +
+    (faithful ? `${faithful}\n` : '') +
     `这一页当前版式：${slide.layout}，目标新版式：${layout}\n` +
     `这一页当前内容：${JSON.stringify(slide)}\n\n` +
     (instruction ? `转换时的额外要求：${instruction}\n\n` : '') +
@@ -139,9 +144,11 @@ export async function generateNewSlide(
     const scoped = mat.length > SLICE_THRESHOLD ? sliceMaterial(mat, `${instruction} ${deck.title}`) : mat
     materialBlock = `\n\n参考素材（生成本课件时用户提供，优先引用其中的事实）：\n"""\n${scoped}\n"""`
   }
+  const faithful = intentContract(deck.intent)
   const user =
     `课件主题：${deck.prompt || deck.title}\n` +
     `课件标题：${deck.title}${deck.subtitle ? `（${deck.subtitle}）` : ''}\n` +
+    (faithful ? `${faithful}\n` : '') +
     `全篇页面一览：\n${overview}\n\n` +
     `新页位置：插在第 ${afterIndex + 1} 页《${strip(anchor?.title)}》之后` +
     (next ? `、第 ${afterIndex + 2} 页《${strip(next.title)}》之前` : '') +

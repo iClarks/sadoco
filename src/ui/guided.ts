@@ -1,4 +1,5 @@
-import { generateClarifyingQuestions, defaultQuestions } from '../llm/clarify'
+import { generateClarifyingQuestions } from '../llm/clarify'
+import { applyClarifications, prepareOptions, questionsForIntent, shouldAsk } from '../llm/intent'
 import {
   loadSettings,
   saveSettings,
@@ -38,6 +39,8 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
     toast(t('err.noTopic'))
     return
   }
+  // Read the deck they already described. A specific topic skips the questions.
+  opts = prepareOptions(trimmed, opts)
   const initial = loadSettings()
   if (!isConfigured(initial) && !usable(initial, 'anthropic') && !usable(initial, 'openai')) {
     toast(t('err.noKey'))
@@ -86,8 +89,8 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
       const other: Provider = draft.provider === 'anthropic' ? 'openai' : 'anthropic'
       if (usable(draft, other)) draft.provider = other
     }
-    // Kick off the clarifying-questions request now so it overlaps this step.
-    startPrefetch(draft)
+    // A specific topic has nothing to ask; don't spend a call on questions.
+    if (opts.intent && shouldAsk(opts.intent)) startPrefetch(draft)
 
     body.innerHTML = `
       <div class="clarify__head">
@@ -219,7 +222,9 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
       }
       saveSettings(draft)
       // If the provider changed vs. what we prefetched with, redo the prefetch.
-      if (!prefetch || prefetch.provider !== draft.provider) startPrefetch(draft)
+      if (opts.intent && shouldAsk(opts.intent) && (!prefetch || prefetch.provider !== draft.provider)) {
+        startPrefetch(draft)
+      }
       goQuestions()
     })
 
@@ -229,26 +234,29 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
   /* --------------------------- step 2: questions --------------------------- */
 
   const goQuestions = () => {
-    const pf = prefetch
-    if (pf?.resolved) {
-      if (pf.resolved.length) showQuestions(pf.resolved, false)
-      else {
-        close()
-        startStructure(trimmed, opts)
-      }
+    // Specific topics go straight to the structure card, which is still editable.
+    if (!opts.intent || !shouldAsk(opts.intent)) {
+      close()
+      startStructure(trimmed, opts)
       return
     }
-    // Still loading (or failed): show generic defaults instantly, then upgrade
-    // to the AI-tailored questions once they arrive (unless the user engaged).
+    const local = questionsForIntent(trimmed, opts.intent)
+    const pf = prefetch
+    if (pf?.resolved) {
+      showQuestions(pf.resolved.length ? pf.resolved : local, false)
+      return
+    }
+    // Show the gap questions immediately, then upgrade to the model's wording
+    // if it returns a tighter set (unless the user already touched a chip).
     touched = false
-    showQuestions(defaultQuestions(), true)
+    showQuestions(local, true)
     pf?.promise
       .then((q) => {
         if (removed || touched || step !== 'questions' || !q.length) return
         showQuestions(q, false)
       })
       .catch(() => {
-        /* keep the defaults — they are perfectly usable */
+        /* keep the gap questions — they already name the missing piece */
       })
   }
 
@@ -290,8 +298,9 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
     })
     body.querySelector('[data-go]')!.addEventListener('click', () => {
       const clarifications = collectAnswers(body, questions)
+      const intent = opts.intent ? applyClarifications(opts.intent, clarifications, questions) : opts.intent
       close()
-      startStructure(trimmed, { ...opts, clarifications })
+      startStructure(trimmed, { ...opts, clarifications, intent })
     })
   }
 
@@ -300,7 +309,7 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
   // configured anything is the flow's biggest first-step drop-off. The
   // questions screen's ← back button still reaches the model step.
   if (systemKeyApplies(initial) && !initial[initial.provider].apiKey.trim()) {
-    startPrefetch(initial)
+    if (opts.intent && shouldAsk(opts.intent)) startPrefetch(initial)
     goQuestions()
   } else {
     showModel()

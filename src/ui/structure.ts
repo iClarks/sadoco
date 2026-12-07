@@ -1,4 +1,5 @@
 import { generateStructure } from '../llm/outline'
+import { intentFromEditor, prepareOptions } from '../llm/intent'
 import { loadSettings, isConfigured } from '../llm/settings'
 import { startPageOutline } from './outline'
 import { navigate } from '../router'
@@ -7,7 +8,15 @@ import { icons } from '../lib/icons'
 import { escapeHtml } from '../lib/markdown'
 import { liveTitles, renderLive } from '../lib/live'
 import { t } from '../i18n'
-import type { GenerateOptions, Section, Structure, ThemeName } from '../types'
+import type { DeckPurpose, GenerateOptions, Section, Structure, ThemeName } from '../types'
+
+const PURPOSE_OPTIONS: Array<{ value: DeckPurpose; key: string }> = [
+  { value: 'teach', key: 'purpose.teach' },
+  { value: 'explain', key: 'purpose.explain' },
+  { value: 'persuade', key: 'purpose.persuade' },
+  { value: 'report', key: 'purpose.report' },
+  { value: 'story', key: 'purpose.story' },
+]
 
 const THEME_LABELS: Array<{ value: ThemeName; key: string }> = [
   { value: 'aurora', key: 'theme.aurora' },
@@ -36,7 +45,8 @@ export function startStructure(topic: string, opts: GenerateOptions): void {
     return
   }
 
-  const minutes = opts.durationMinutes
+  let liveOpts = prepareOptions(trimmed, opts)
+  const minutes = liveOpts.durationMinutes
 
   const el = document.createElement('div')
   el.className = 'overlay'
@@ -90,6 +100,12 @@ export function startStructure(topic: string, opts: GenerateOptions): void {
         // an optional adjustment instruction.
         const instruction = body.querySelector<HTMLInputElement>('[data-adjust]')?.value.trim() || undefined
         const base = collectStructure(body, trimmed)
+        liveOpts = {
+          ...liveOpts,
+          understanding: base.understanding,
+          intent: intentFromEditor(liveOpts.intent, base),
+          richContent: rich,
+        }
         controller = new AbortController()
         run(base.sections.length ? base : undefined, instruction)
       },
@@ -100,8 +116,13 @@ export function startStructure(topic: string, opts: GenerateOptions): void {
           return
         }
         rich = body.querySelector<HTMLInputElement>('[data-rich]')?.checked ?? rich
+        const intent = intentFromEditor(liveOpts.intent, edited)
         close()
-        startPageOutline(trimmed, { ...opts, understanding: edited.understanding, richContent: rich }, edited)
+        startPageOutline(
+          trimmed,
+          { ...liveOpts, understanding: edited.understanding, intent, richContent: rich },
+          { ...edited, purpose: intent.purpose, audience: intent.audience, outcome: intent.outcome, mustInclude: intent.mustInclude },
+        )
       },
     })
   }
@@ -111,7 +132,7 @@ export function startStructure(topic: string, opts: GenerateOptions): void {
     const liveEl = body.querySelector<HTMLElement>('[data-live]')!
     generateStructure(
       trimmed,
-      opts,
+      liveOpts,
       loadSettings(),
       { signal: controller.signal, onToken: (full) => renderLive(liveEl, liveTitles(full)) },
       base,
@@ -171,6 +192,26 @@ function renderEditor(structure: Structure, rich: boolean): string {
       <label>${t('struct.understandLabel')}</label>
       <textarea class="form-input understand__text" data-understanding rows="2"
         placeholder="${escapeHtml(t('struct.understandPlaceholder'))}">${escapeHtml(structure.understanding ?? '')}</textarea>
+      <div class="intent-purpose">
+        <span>${t('struct.purposeLabel')}</span>
+        <div class="chips" data-purpose-chips>
+          ${PURPOSE_OPTIONS.map(
+            (o) =>
+              `<button type="button" class="chip${o.value === (structure.purpose ?? 'explain') ? ' active' : ''}" data-purpose="${o.value}">${t(o.key)}</button>`,
+          ).join('')}
+        </div>
+      </div>
+      <div class="intent-fields">
+        <label><span>${t('struct.audienceLabel')}</span>
+          <input class="form-input" data-audience value="${escapeHtml(structure.audience ?? '')}" placeholder="${escapeHtml(t('struct.audiencePh'))}">
+        </label>
+        <label><span>${t('struct.outcomeLabel')}</span>
+          <input class="form-input" data-outcome value="${escapeHtml(structure.outcome ?? '')}" placeholder="${escapeHtml(t('struct.outcomePh'))}">
+        </label>
+        <label class="intent-fields__wide"><span>${t('struct.mustLabel')}</span>
+          <input class="form-input" data-must value="${escapeHtml((structure.mustInclude ?? []).join('、'))}" placeholder="${escapeHtml(t('struct.mustPh'))}">
+        </label>
+      </div>
     </div>
     <div class="outline__meta">
       <input class="form-input" data-deck-title value="${escapeHtml(structure.title)}" placeholder="${escapeHtml(t('struct.deckTitle'))}">
@@ -269,6 +310,14 @@ function wireEditor(
     chip.classList.add('active')
   })
 
+  const purposeChips = body.querySelector<HTMLElement>('[data-purpose-chips]')
+  purposeChips?.addEventListener('click', (e) => {
+    const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-purpose]')
+    if (!chip) return
+    purposeChips.querySelectorAll('[data-purpose]').forEach((c) => c.classList.remove('active'))
+    chip.classList.add('active')
+  })
+
   body.querySelector('[data-cancel]')!.addEventListener('click', h.onCancel)
   body.querySelector('[data-regen]')!.addEventListener('click', h.onRegen)
   body.querySelector('[data-go]')!.addEventListener('click', h.onNext)
@@ -282,6 +331,13 @@ function collectStructure(body: HTMLElement, topic: string): Structure {
   const subtitle = body.querySelector<HTMLInputElement>('[data-deck-subtitle]')?.value.trim() || undefined
   const activeTheme = body.querySelector<HTMLElement>('[data-theme].active')?.dataset.theme as ThemeName | undefined
   const theme: ThemeName = activeTheme ?? 'aurora'
+  const purpose = body.querySelector<HTMLElement>('[data-purpose].active')?.dataset.purpose as DeckPurpose | undefined
+  const audience = body.querySelector<HTMLInputElement>('[data-audience]')?.value.trim() || undefined
+  const outcome = body.querySelector<HTMLInputElement>('[data-outcome]')?.value.trim() || undefined
+  const mustInclude = (body.querySelector<HTMLInputElement>('[data-must]')?.value ?? '')
+    .split(/[、,，;；]/)
+    .map((s) => s.trim())
+    .filter(Boolean)
 
   const sections: Section[] = []
   body.querySelectorAll<HTMLElement>('[data-row]').forEach((row) => {
@@ -292,5 +348,5 @@ function collectStructure(body: HTMLElement, topic: string): Structure {
     if (ttl || brief) sections.push({ title: ttl || (brief as string), brief: ttl ? brief : undefined, pages })
   })
 
-  return { understanding, title, subtitle, theme, sections }
+  return { understanding, purpose, audience, outcome, mustInclude, title, subtitle, theme, sections }
 }
