@@ -6,6 +6,8 @@ import { flattenSlides } from "@/renderer/flatten";
 
 /**
  * 打印视图（供 PDF 导出用 Playwright 导航后 page.pdf）。无应用 chrome，按链接公开（同课件读取）。
+ * 讲义含参考答案：导出进程不带登录态，此页不按所有者隐藏。
+ * HTML 预览与 GET /api/decks/:id 对非所有者隐藏答案和备注。
  * layout=landscape：16:9 满版幻灯片，每页一张；layout=portrait：A4 讲义，每页一张幻灯片（可含演讲者备注）。
  */
 export const dynamic = "force-dynamic";

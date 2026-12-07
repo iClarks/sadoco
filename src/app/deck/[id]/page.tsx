@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { auth } from "@/auth";
+import { viewerCanSeeAnswers } from "@/lib/deck-access";
 import { getDeckRecord } from "@/lib/deck-store";
 import { ThemedSurface } from "@/renderer/ThemedSurface";
 import { SlideRenderer } from "@/renderer/SlideRenderer";
@@ -39,6 +40,7 @@ export default async function DeckPage({ params }: { params: Promise<{ id: strin
   // 仅登录者本人的课件、或尚无归属（可认领）的课件才显示「编辑」入口。
   const uid = session?.user?.id;
   const canEdit = !!uid && (!rec.ownerId || rec.ownerId === uid);
+  const revealAnswers = viewerCanSeeAnswers(uid, rec.ownerId);
 
   const flat = flattenSlides(deck);
   const template = getTemplate(deck.templateId);
@@ -120,7 +122,7 @@ export default async function DeckPage({ params }: { params: Promise<{ id: strin
                     </div>
                     <ThemedSurface deck={deck} className="min-h-[240px] p-6 sm:p-8">
                       {/* 备课/概览视图揭示互动题参考答案与解析 */}
-                      <SlideRenderer slide={slide} reveal />
+                      <SlideRenderer slide={slide} reveal={revealAnswers} />
                     </ThemedSurface>
                   </div>
                 );

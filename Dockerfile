@@ -58,5 +58,6 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
 
 # 启动：先应用数据库迁移（幂等、可重入），再拉起长驻进程。
 # 用 sh -c 串联 && —— 迁移失败则容器以非零码退出，绝不带着旧库结构静默上线。
-# 监听 0.0.0.0 以便容器外可达；端口取平台注入的 $PORT。
-CMD ["sh", "-c", "npm run db:init && npm run start -- --port ${PORT:-3000} --hostname 0.0.0.0"]
+# exec 让 Node 成为 PID 1，平台的 SIGTERM 才能送到进程（否则 sh 吞掉信号，
+# 连接池与进行中的请求要等杀进程超时）。监听 0.0.0.0；端口取平台注入的 $PORT。
+CMD ["sh", "-c", "npm run db:init && exec npm run start -- --port ${PORT:-3000} --hostname 0.0.0.0"]

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { auth, signOut } from "@/auth";
 import { listDecks } from "@/lib/deck-store";
+import { listCourses } from "@/lib/course-store";
 import { getTemplate } from "@/templates/registry";
 import { ImportButton } from "@/components/import/ImportButton";
 import { maskPhone } from "@/auth/phone";
@@ -23,12 +24,19 @@ export default async function HomePage() {
 
   // 登录后展示「我的课件」；DB 抖动时优雅降级，保留导入/生成入口可用。
   let decks: Awaited<ReturnType<typeof listDecks>> = [];
+  let courses: Awaited<ReturnType<typeof listCourses>> = [];
   let listFailed = false;
+  let coursesFailed = false;
   if (user?.id) {
     try {
       decks = await listDecks(user.id);
     } catch {
       listFailed = true;
+    }
+    try {
+      courses = await listCourses(user.id);
+    } catch {
+      coursesFailed = true;
     }
   }
 
@@ -102,14 +110,51 @@ export default async function HomePage() {
         </p>
       )}
 
-      {user && !listFailed && decks.length === 0 && (
-        <p className="mt-8 rounded-lg border border-dashed border-muted/30 px-4 py-8 text-center text-sm text-muted">
-          还没有课件。点击上方「一句话生成」或导入一份 PPT 开始吧。
+      {coursesFailed && (
+        <p className="mt-8 rounded-lg border border-muted/20 bg-surface px-4 py-3 text-sm text-muted">
+          网页课件列表暂时无法加载，请稍后重试。
         </p>
       )}
 
+      {user && !listFailed && !coursesFailed && decks.length === 0 && courses.length === 0 && (
+        <p className="mt-8 rounded-lg border border-dashed border-muted/30 px-4 py-8 text-center text-sm text-muted">
+          还没有课件。点击上方「一句话成课」「一句话生成」或导入一份 PPT 开始吧。
+        </p>
+      )}
+
+      {courses.length > 0 && (
+        <section className="mt-8">
+          <h2 className="text-sm font-medium text-muted">网页课</h2>
+          <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {courses.map((c) => (
+              <div
+                key={c.id}
+                className="flex flex-col justify-between rounded-xl border border-muted/20 bg-surface p-5 shadow-sm transition hover:shadow-md"
+              >
+                <Link href={`/course/${c.id}`} className="block">
+                  <h3 className="font-heading text-lg font-semibold text-foreground">{c.title}</h3>
+                  <p className="mt-2 text-xs text-muted">
+                    {new Date(c.createdAt).toLocaleDateString("zh-CN")} · 一句话成课
+                  </p>
+                </Link>
+                <div className="mt-4">
+                  <Link
+                    href={`/course/${c.id}`}
+                    className="rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-white hover:opacity-90"
+                  >
+                    打开
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {decks.length > 0 && (
-        <section className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <section className="mt-8">
+          {courses.length > 0 && <h2 className="mb-3 text-sm font-medium text-muted">幻灯片课件</h2>}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {decks.map((d) => {
             const template = getTemplate(d.templateId);
             return (
@@ -143,6 +188,7 @@ export default async function HomePage() {
               </div>
             );
           })}
+          </div>
         </section>
       )}
     </main>

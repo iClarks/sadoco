@@ -60,7 +60,7 @@ export const slideTransitionSchema = z.enum(["none", "fade", "slide"]);
 
 // ===== 内容块 =====
 
-const blockBase = { id: z.string().min(1) };
+const blockBase = { id: z.string().min(1).max(80) };
 
 export const headingBlockSchema = z.object({
   ...blockBase,
@@ -87,8 +87,8 @@ export const imageBlockSchema = z.object({
   ...blockBase,
   type: z.literal("image"),
   src: safeMediaSrc,
-  alt: z.string().optional(),
-  caption: z.string().optional(),
+  alt: z.string().max(500).optional(),
+  caption: z.string().max(500).optional(),
 });
 
 export const codeBlockSchema = z.object({
@@ -146,7 +146,7 @@ const interactiveRuntimeSchema = z.object({
 
 const interactiveBase = {
   ...blockBase,
-  prompt: z.string(),
+  prompt: z.string().max(4000),
   runtime: interactiveRuntimeSchema.optional(),
 };
 
@@ -162,14 +162,14 @@ export const mcqBlockSchema = z.object({
   type: z.literal("mcq"),
   options: z.array(z.string().max(500)).max(20),
   answerIndex: z.number().int().nonnegative(),
-  explanation: z.string().optional(),
+  explanation: z.string().max(4000).optional(),
 });
 
 export const trueFalseBlockSchema = z.object({
   ...interactiveBase,
   type: z.literal("trueFalse"),
   answer: z.boolean(),
-  explanation: z.string().optional(),
+  explanation: z.string().max(4000).optional(),
 });
 
 export const quizBlockSchema = z.object({
@@ -205,7 +205,7 @@ export const blockSchema = z.union([contentBlockSchema, interactiveBlockSchema])
 // ===== 节 / 页 / 顶层 =====
 
 export const slideSchema = z.object({
-  id: z.string().min(1),
+  id: z.string().min(1).max(80),
   layout: slideLayoutSchema,
   blocks: z.array(blockSchema).max(50),
   // 与 draftSlideSchema.speakerNotes 上限对齐，避免「入站合法但精修产物校验不过」的非对称
@@ -215,51 +215,51 @@ export const slideSchema = z.object({
 });
 
 export const sectionSchema = z.object({
-  id: z.string().min(1),
+  id: z.string().min(1).max(80),
   title: z.string().max(200),
   summary: z.string().max(2000).optional(),
   slides: z.array(slideSchema).max(50),
 });
 
 export const deckMetaSchema = z.object({
-  title: z.string(),
-  subject: z.string().optional(),
+  title: z.string().max(300),
+  subject: z.string().max(80).optional(),
   gradeLevel: gradeLevelSchema.optional(),
   durationMinutes: z.number().int().positive().optional(),
-  language: z.string().default("zh-CN"),
-  objectives: z.array(z.string()).optional(),
+  language: z.string().max(35).default("zh-CN"),
+  objectives: z.array(z.string().max(500)).max(30).optional(),
   source: deckSourceSchema,
 });
 
 export const deckSchema = z.object({
-  id: z.string().min(1),
+  id: z.string().min(1).max(80),
   version: z.number().int().nonnegative(),
   meta: deckMetaSchema,
-  templateId: z.string(),
+  templateId: z.string().min(1).max(64),
   theme: z
     .object({
       colors: z
         .object({
-          primary: z.string(),
-          secondary: z.string(),
-          accent: z.string(),
-          background: z.string(),
-          surface: z.string(),
-          text: z.string(),
-          muted: z.string(),
+          primary: z.string().max(32),
+          secondary: z.string().max(32),
+          accent: z.string().max(32),
+          background: z.string().max(32),
+          surface: z.string().max(32),
+          text: z.string().max(32),
+          muted: z.string().max(32),
         })
         .partial()
         .optional(),
       fontFamily: z
-        .object({ heading: z.string().optional(), body: z.string().optional() })
+        .object({ heading: z.string().max(200).optional(), body: z.string().max(200).optional() })
         .optional(),
       fontScale: z.number().min(0.5).max(2).optional(),
       logoUrl: safeMediaSrc.optional(), // 校徽作为 <img src> 渲染，复用媒体白名单（https/相对/data:image）
     })
     .optional(),
   sections: z.array(sectionSchema).max(50),
-  createdAt: z.string(),
-  updatedAt: z.string(),
+  createdAt: z.string().max(40),
+  updatedAt: z.string().max(40),
 }).superRefine(checkMcqBounds);
 
 // 大纲（生成流水线 M2 用，轻量结构）

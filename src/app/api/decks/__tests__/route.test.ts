@@ -11,7 +11,7 @@ vi.mock("@/auth", () => ({ auth: vi.fn() }));
 
 import { auth } from "@/auth";
 import { getDeckRecord, newDeckId, saveDeck } from "@/lib/deck-store";
-import { PUT } from "../[id]/route";
+import { GET, PUT } from "../[id]/route";
 
 const mockedAuth = vi.mocked(auth);
 
@@ -78,6 +78,36 @@ describe("PUT /api/decks/[id] 写保护", () => {
     mockedAuth.mockResolvedValue({ user: { id: "u_me" } } as never);
     const res = await PUT(putReq(id, makeDeck("deck_mismatch")), params(id));
     expect(res.status).toBe(400);
+  });
+
+  it("非所有者读取时去掉判断题答案和备注", async () => {
+    const id = newDeckId();
+    await saveDeck(makeDeck(id), { ownerId: "u_owner" });
+    mockedAuth.mockResolvedValue(null as never);
+    const res = await GET(new Request(`http://localhost/api/decks/${id}`), params(id));
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as {
+      deck: { sections: Array<{ slides: Array<{ speakerNotes?: string; blocks: Array<Record<string, unknown>> }> }> };
+    };
+    const slides = json.deck.sections.flatMap((s) => s.slides);
+    expect(slides.every((sl) => sl.speakerNotes === undefined)).toBe(true);
+    const mcq = slides.flatMap((sl) => sl.blocks).find((b) => b.type === "mcq");
+    expect(mcq?.answerIndex).toBeUndefined();
+    expect(mcq?.explanation).toBeUndefined();
+  });
+
+  it("所有者读取时保留答案", async () => {
+    const id = newDeckId();
+    await saveDeck(makeDeck(id), { ownerId: "u_owner" });
+    mockedAuth.mockResolvedValue({ user: { id: "u_owner" } } as never);
+    const res = await GET(new Request(`http://localhost/api/decks/${id}`), params(id));
+    const json = (await res.json()) as {
+      deck: { sections: Array<{ slides: Array<{ speakerNotes?: string; blocks: Array<Record<string, unknown>> }> }> };
+    };
+    const slides = json.deck.sections.flatMap((s) => s.slides);
+    expect(slides.some((sl) => typeof sl.speakerNotes === "string")).toBe(true);
+    const mcq = slides.flatMap((sl) => sl.blocks).find((b) => b.type === "mcq");
+    expect(mcq?.answerIndex).toBe(1);
   });
 
   it("不存在的课件返回 404", async () => {

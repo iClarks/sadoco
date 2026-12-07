@@ -28,7 +28,7 @@
 ## 2. 步骤（约 10 分钟）
 
 1. **建项目**：Railway → New Project → Deploy from GitHub repo → 选 `iClarks/sadoco`，
-   分支可先用本功能分支或合并后的 `main`。它会读到 `railway.json` + `Dockerfile` 自动开始构建。
+   分支用默认分支 `claude/prd-code-implementation-1obd5h`（本仓库没有 `main`）。它会读到 `railway.json` + `Dockerfile` 自动开始构建。
 2. **加数据库**：项目里 → New → Database → **Add PostgreSQL**（同项目，默认服务名 `Postgres`）。
 3. **⭐ 把 `DATABASE_URL` 接到 app 服务**：选 **app 服务**（不是 Postgres）→ **Variables** → New Variable →
    名 `DATABASE_URL`，值填**引用** `${{Postgres.DATABASE_URL}}`。
@@ -93,8 +93,9 @@ PDF 导出会起 Chromium（约 200–300MB/并发）。建议实例内存 **≥
 
 ## 5. 已知限制（原型 → 正式）
 
-- **单副本**：限流与 PDF 并发闸是进程内存态，多副本不共享；启动期迁移在多副本下会竞态。
-  原型保持 **1 个副本**即可；水平扩展见 `docs/09-deployment.md` §7（Redis 限流 / 发布期迁移 / PgBouncer）。
+- **单副本**：限流与 PDF 并发闸是进程内存态，多副本不共享。
+  启动期迁移用 Postgres advisory lock 串行，多副本同时启动不会各改一半表。
+  原型仍建议 **1 个副本**；水平扩展见 `docs/09-deployment.md` §7（Redis 限流 / PgBouncer）。
 - **沙箱**：容器内以 `--no-sandbox` 跑 Chromium。渲染「按链接公开」的任意课件，正式环境应加固
   （非 root + 启用沙箱），见 `docs/09-deployment.md` §1。
 - **演示登录开关** `OTP_ALLOW_MOCK` 上线前务必移除，换成真实短信渠道。

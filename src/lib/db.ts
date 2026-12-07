@@ -8,6 +8,7 @@
  * - 多副本时需保证 max(=PG_POOL_MAX) × 副本数 ≤ PG max_connections，副本较多时前置 PgBouncer。
  */
 import { Pool, type PoolClient } from "pg";
+import { resolvePgSsl } from "./pg-ssl.mjs";
 
 /** 是否启用 Postgres 持久化（由 DATABASE_URL 决定，模块加载期求值）。 */
 export const usePostgres = Boolean(process.env.DATABASE_URL);
@@ -32,25 +33,6 @@ export type Executor = Pick<Pool, "query">;
 
 const g = globalThis as unknown as { __pgPool?: Pool; __pgShutdownHooked?: boolean };
 
-/**
- * 解析 SSL 配置。托管 Postgres（Supabase/Neon/RDS 等）默认要求 TLS。
- * 优先级：连接串已带 sslmode → 交给 pg 处理；否则看 PGSSL 环境变量；默认不强制（本地 docker PG）。
- */
-function buildSslOption(): false | { rejectUnauthorized: boolean } | undefined {
-  const url = process.env.DATABASE_URL ?? "";
-  if (/[?&]sslmode=/.test(url)) return undefined; // 连接串已声明，避免双重配置
-  switch (process.env.PGSSL) {
-    case "false":
-      return false;
-    case "no-verify":
-      return { rejectUnauthorized: false }; // 仅自签证书等场景显式启用（关闭证书校验，注意 MITM 风险）
-    case "require":
-      return { rejectUnauthorized: true };
-    default:
-      return undefined; // 默认不强制，保持本地行为不变
-  }
-}
-
 export function getPool(): Pool {
   if (!g.__pgPool) {
     const pool = new Pool({
@@ -59,22 +41,24 @@ export function getPool(): Pool {
       idleTimeoutMillis: Number(process.env.PG_IDLE_TIMEOUT_MS ?? 10000),
       // 默认 0=池满时永久等待；设置后快速失败而非挂起整个请求。
       connectionTimeoutMillis: Number(process.env.PG_CONN_TIMEOUT_MS ?? 5000),
-      ssl: buildSslOption(),
+      ssl: resolvePgSsl({
+        DATABASE_URL: process.env.DATABASE_URL,
+        PGSSL: process.env.PGSSL,
+      }),
     });
     // 必须监听：pg 的空闲客户端在后端断连（DB 重启/网络抖动/托管库回收）时会异步 emit 'error'，
     // 无监听器则 EventEmitter 直接 throw，造成未捕获异常使整个 Node 进程崩溃。
     pool.on("error", (err) => {
       console.error("[pg pool] idle client error", err);
     });
-    // 长驻进程优雅关闭；用标志位避免 dev 热重载重复注册监听器。
+    // 归还连接，但不 process.exit：Next 自己监听 SIGTERM 做请求排空。
+    // 这里再退出会和它赛跑，把进行中的请求直接掐掉。热重载用标志位避免重复注册。
     if (!g.__pgShutdownHooked) {
       g.__pgShutdownHooked = true;
-      const close = async () => {
-        try {
-          await g.__pgPool?.end();
-        } finally {
-          process.exit(0);
-        }
+      const close = () => {
+        void g.__pgPool?.end().catch((err) => {
+          console.error("[pg pool] shutdown error", err);
+        });
       };
       process.once("SIGTERM", close);
       process.once("SIGINT", close);

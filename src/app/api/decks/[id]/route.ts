@@ -3,6 +3,8 @@ import type { Deck } from "@/schema/types";
 import { deckSchema } from "@/schema/zod";
 import { getDeckRecord, saveDeck, VersionConflictError } from "@/lib/deck-store";
 import { errorResponse } from "@/lib/api-error";
+import { redactDeckForViewer } from "@/lib/deck-access";
+import { JSON_LIMIT, readJson } from "@/lib/http-body";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { auth } from "@/auth";
 
@@ -19,7 +21,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   try {
     const rec = await getDeckRecord(id);
     if (!rec) return NextResponse.json({ error: "课件不存在" }, { status: 404 });
-    return NextResponse.json({ deck: rec.deck });
+    const session = await auth();
+    return NextResponse.json({
+      deck: redactDeckForViewer(rec.deck, session?.user?.id, rec.ownerId),
+    });
   } catch (e) {
     return errorResponse(e, "读取失败");
   }
@@ -49,7 +54,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     }
     const ownerId = existing.ownerId ?? userId;
 
-    const parsed = deckSchema.safeParse(await req.json());
+    const parsed = deckSchema.safeParse(await readJson(req, JSON_LIMIT.deck));
     if (!parsed.success) {
       return NextResponse.json({ error: "课件数据不合法" }, { status: 400 });
     }

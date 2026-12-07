@@ -29,7 +29,7 @@
 
 | 变量 | 说明 |
 | --- | --- |
-| `DATABASE_URL` | PostgreSQL 连接串。托管库需 TLS：追加 `?sslmode=require` 或设 `PGSSL=require`。⚠️ |
+| `DATABASE_URL` | PostgreSQL 连接串。托管库需 TLS：追加 `?sslmode=require` 或设 `PGSSL=require`（应用与 `npm run db:init` 都生效；连接串已带 `sslmode` 时以连接串为准）。⚠️ |
 | `AUTH_SECRET` | Auth.js 会话签名密钥，`openssl rand -base64 32` 生成，经平台 secret 注入，**切勿提交**。⚠️ |
 | `SMS_PROVIDER` + `SMS_*` | 生产登录所需。未配置时 OTP 路由在生产**硬失败**（拒绝以 mock 渠道上线）。⚠️ 见 §6。 |
 
@@ -49,6 +49,7 @@
 ## 3. 数据库
 
 - ⚠️ **执行迁移**：部署/升级时运行 `npm run db:init`（版本化、按序、单事务、幂等；记录于 `schema_migrations`）。
+  容器启动会自动跑。多副本同时启动时用 advisory lock 串行。`PGSSL` 与应用连接池同一套规则。
 - ✅ 连接池单例 + 空闲连接 `error` 监听 + `SIGTERM/SIGINT` 优雅关闭（`src/lib/db.ts`）。
 - ✅ **图片资源**：配置 `S3_BUCKET` 即走 S3 兼容对象存储（字节不再进 DB，`/api/assets` 重定向到签名 URL），
   备份不被图片体积绑架；未配置时回退 DB(BYTEA)/内存（仅过渡）。⚠️ 签名 URL 由浏览器直连，`S3_ENDPOINT` 须**浏览器可达**（公网 endpoint / CDN）。
