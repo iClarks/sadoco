@@ -69,9 +69,10 @@
 
 | 变量 | 说明 |
 | --- | --- |
-| `LLM_DEFAULT_PROVIDER` | `deepseek` 或 `gemini`（默认 deepseek）。 |
-| `DEEPSEEK_API_KEY` / `GEMINI_API_KEY` | 对应 provider 的 Key（**用轮换后的新值**）。 |
-| `LLM_MODEL_LIGHT/STANDARD/HEAVY` | 可选，分级模型名（默认 `deepseek-chat`）。 |
+| `LLM_DEFAULT_PROVIDER` | `deepseek`、`gemini` 或 `claude`（别名 `anthropic`；默认 deepseek）。 |
+| `DEEPSEEK_API_KEY` / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` | 对应 provider 的 Key（**用轮换后的新值**）。 |
+| `LLM_MODEL_LIGHT/STANDARD/HEAVY` | 可选。未设置时 deepseek 为 `deepseek-chat`；claude 为 `claude-haiku-5-5` / `claude-sonnet-5-5` / `claude-opus-5-5`。若仍填着 `deepseek-*` 却切到 claude 或 gemini，会按档位回落到该厂商默认模型。 |
+| `ANTHROPIC_BASE_URL` | 可选。完整 Messages 端点，默认 `https://api.anthropic.com/v1/messages`。 |
 
 ### 推荐
 

@@ -86,6 +86,7 @@ type ModelTier = 'light' | 'standard' | 'heavy';
 
 **默认实现**：国产模型适配（DeepSeek / 通义千问 / 智谱 GLM）。
 **可切换实现**：Claude / OpenAI 适配，用于早期质量对比与兜底。
+已接入的适配：DeepSeek、Gemini、Claude（`LLM_DEFAULT_PROVIDER=claude`，别名 `anthropic`，密钥 `ANTHROPIC_API_KEY`）。
 路由表与各档位具体模型在 `.env` / 配置中声明，便于按成本与质量调参。
 
 ## Prompt 组织

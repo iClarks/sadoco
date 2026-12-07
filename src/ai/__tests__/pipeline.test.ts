@@ -16,6 +16,7 @@ import type { Block, Slide } from "@/schema/types";
 beforeEach(() => {
   delete process.env.DEEPSEEK_API_KEY;
   delete process.env.GEMINI_API_KEY;
+  delete process.env.ANTHROPIC_API_KEY;
   process.env.LLM_DEFAULT_PROVIDER = "deepseek";
 });
 

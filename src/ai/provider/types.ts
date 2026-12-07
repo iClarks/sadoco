@@ -38,11 +38,22 @@ export interface ModelRouting {
 }
 
 // 各 Provider 的分级默认模型（仅在未显式配置 LLM_MODEL_* 时生效）。
-// 注意：使用当前在线的模型名，避免写死已停用的版本（如 gemini-1.5-*）。
+// 注意：使用当前在线的模型名，避免写死已停用的版本（如 gemini-1.5-*、claude-3-*、claude-sonnet-4-5）。
+// Claude 的 claude / anthropic 是同一套默认值（provider id 与别名）。
+const CLAUDE_MODELS: Record<ModelTier, string> = {
+  // 2026-12 在线快照：Haiku 5.5 低延迟，Sonnet 5.5 均衡，Opus 5.5 更强。
+  // 长程推理可显式设 LLM_MODEL_HEAVY=claude-fable-5-2。
+  light: "claude-haiku-5-5",
+  standard: "claude-sonnet-5-5",
+  heavy: "claude-opus-5-5",
+};
+
 const PROVIDER_DEFAULTS: Record<string, Record<ModelTier, string>> = {
   // DeepSeek 目前主力为 chat；reasoner 可由 LLM_MODEL_HEAVY 显式启用（见 deepseek 适配的 temperature 处理）。
   deepseek: { light: "deepseek-chat", standard: "deepseek-chat", heavy: "deepseek-chat" },
   gemini: { light: "gemini-2.5-flash-lite", standard: "gemini-2.5-flash", heavy: "gemini-2.5-pro" },
+  claude: CLAUDE_MODELS,
+  anthropic: CLAUDE_MODELS,
 };
 
 export function loadRoutingFromEnv(
