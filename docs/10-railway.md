@@ -69,10 +69,11 @@
 
 | 变量 | 说明 |
 | --- | --- |
-| `LLM_DEFAULT_PROVIDER` | `deepseek`、`gemini` 或 `claude`（别名 `anthropic`；默认 deepseek）。 |
-| `DEEPSEEK_API_KEY` / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` | 对应 provider 的 Key（**用轮换后的新值**）。 |
-| `LLM_MODEL_LIGHT/STANDARD/HEAVY` | 可选。未设置时 deepseek 为 `deepseek-chat`；claude 为 `claude-haiku-5-5` / `claude-sonnet-5-5` / `claude-opus-5-5`。若仍填着 `deepseek-*` 却切到 claude 或 gemini，会按档位回落到该厂商默认模型。 |
+| `LLM_DEFAULT_PROVIDER` | `deepseek`、`gemini`、`claude`（别名 `anthropic`）或 `openai`（默认 deepseek）。 |
+| `DEEPSEEK_API_KEY` / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | 对应 provider 的 Key（**用轮换后的新值**）。 |
+| `LLM_MODEL_LIGHT/STANDARD/HEAVY` | 可选。未设置时 deepseek 为 `deepseek-chat`；claude 为 `claude-haiku-5-5` / `claude-sonnet-5-5` / `claude-opus-5-5`；openai 为 `gpt-6-luna` / `gpt-6.2-sol` / `gpt-6.2-astra`。若仍填着 `deepseek-*` 却切到 gemini、claude 或 openai，会按档位回落到该厂商默认模型。 |
 | `ANTHROPIC_BASE_URL` | 可选。完整 Messages 端点，默认 `https://api.anthropic.com/v1/messages`。 |
+| `OPENAI_BASE_URL` | 可选。完整 Chat Completions 端点，默认 `https://api.openai.com/v1/chat/completions`。 |
 
 ### 推荐
 

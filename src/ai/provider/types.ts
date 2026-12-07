@@ -38,7 +38,7 @@ export interface ModelRouting {
 }
 
 // 各 Provider 的分级默认模型（仅在未显式配置 LLM_MODEL_* 时生效）。
-// 注意：使用当前在线的模型名，避免写死已停用的版本（如 gemini-1.5-*、claude-3-*、claude-sonnet-4-5）。
+// 注意：使用当前在线的模型名，避免写死已停用的版本（如 gemini-1.5-*、claude-3-*、claude-sonnet-4-5、gpt-4o、gpt-5、o3）。
 // Claude 的 claude / anthropic 是同一套默认值（provider id 与别名）。
 const CLAUDE_MODELS: Record<ModelTier, string> = {
   // 2026-12 在线快照：Haiku 5.5 低延迟，Sonnet 5.5 均衡，Opus 5.5 更强。
@@ -48,12 +48,21 @@ const CLAUDE_MODELS: Record<ModelTier, string> = {
   heavy: "claude-opus-5-5",
 };
 
+const OPENAI_MODELS: Record<ModelTier, string> = {
+  // 2026-12 官方 Chat Completions 在线模型（developers.openai.com/api/docs/models）：
+  // Luna 高吞吐低成本，Sol 性价比，Astra 最强。不用已宣布停用的 gpt-5 / gpt-4o / o3。
+  light: "gpt-6-luna",
+  standard: "gpt-6.2-sol",
+  heavy: "gpt-6.2-astra",
+};
+
 const PROVIDER_DEFAULTS: Record<string, Record<ModelTier, string>> = {
   // DeepSeek 目前主力为 chat；reasoner 可由 LLM_MODEL_HEAVY 显式启用（见 deepseek 适配的 temperature 处理）。
   deepseek: { light: "deepseek-chat", standard: "deepseek-chat", heavy: "deepseek-chat" },
   gemini: { light: "gemini-2.5-flash-lite", standard: "gemini-2.5-flash", heavy: "gemini-2.5-pro" },
   claude: CLAUDE_MODELS,
   anthropic: CLAUDE_MODELS,
+  openai: OPENAI_MODELS,
 };
 
 export function loadRoutingFromEnv(
