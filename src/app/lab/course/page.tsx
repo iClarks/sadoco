@@ -1,7 +1,7 @@
 import CoursePlayer, { type Slide } from "@/components/course/CoursePlayer";
 import type { PlaygroundScript } from "@/components/interactive/AiPlayground";
 
-export const metadata = { title: "AI 编程 · 从 Claude 开始 — SaDoCo" };
+export const metadata = { title: "AI 编程 · 从 Claude 开始 — SayDoCo" };
 
 const PG_SCRIPTS: PlaygroundScript[] = [
   {
@@ -53,7 +53,7 @@ export default function Counter() {
 const LESSON: Slide[] = [
   {
     kind: "cover",
-    eyebrow: "SaDoCo · AI 编程入门",
+    eyebrow: "SayDoCo · AI 编程入门",
     title: "AI 编程",
     subtitle: "从 Claude 开始 —— 用一句话，让 AI 帮你写代码",
   },

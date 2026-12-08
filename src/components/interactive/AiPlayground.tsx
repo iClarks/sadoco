@@ -166,7 +166,7 @@ export default function AiPlayground({ scripts }: { scripts: PlaygroundScript[] 
           <span className={styles.dot} />
           <span className={styles.dot} />
         </div>
-        <span className={styles.title}>SaDoCo · Claude Playground</span>
+        <span className={styles.title}>SayDoCo · Claude Playground</span>
         {scripts.length > 1 && (
           <div className={styles.tabs}>
             {scripts.map((s, i) => (

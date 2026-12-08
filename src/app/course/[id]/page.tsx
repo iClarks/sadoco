@@ -14,7 +14,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { id } = await params;
   const doc = await getCourse(id).catch(() => null);
-  return { title: doc ? `${doc.title} — SaDoCo` : "课件 — SaDoCo" };
+  return { title: doc ? `${doc.title} — SayDoCo` : "课件 — SayDoCo" };
 }
 
 export default async function CourseSharePage({

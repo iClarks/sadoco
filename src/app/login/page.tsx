@@ -77,7 +77,7 @@ export default function LoginPage() {
       <Link href="/" className="text-sm text-muted hover:text-foreground">
         ← 返回
       </Link>
-      <h1 className="mt-6 font-heading text-2xl font-bold">登录 SaDoCo</h1>
+      <h1 className="mt-6 font-heading text-2xl font-bold">登录 SayDoCo</h1>
       <p className="mt-2 text-sm text-muted">手机号 + 验证码即可登录，未注册将自动创建账户。</p>
 
       {error && (

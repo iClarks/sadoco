@@ -5,9 +5,9 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     // id 显式声明（与当前 start_url 推导身份等价），与 start_url 解耦；发布后勿更改。
     id: "/",
-    name: "SaDoCo · 智能课件平台",
-    short_name: "SaDoCo",
-    description: "老师只负责提升想法，实现交给 SaDoCo。一句话生成网页版课件。",
+    name: "SayDoCo · 智能课件平台",
+    short_name: "SayDoCo",
+    description: "老师只负责提升想法，实现交给 SayDoCo。一句话生成网页版课件。",
     start_url: "/",
     scope: "/",
     display: "standalone",

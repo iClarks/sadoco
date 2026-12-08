@@ -44,9 +44,9 @@ export default async function HomePage() {
     <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-sm font-medium text-primary">SaDoCo</p>
+          <p className="text-sm font-medium text-primary">SayDoCo</p>
           <h1 className="mt-1 font-heading text-2xl font-bold sm:text-3xl">
-            {user ? "我的课件" : "老师只负责提升想法，实现交给 SaDoCo"}
+            {user ? "我的课件" : "老师只负责提升想法，实现交给 SayDoCo"}
           </h1>
           <p className="mt-2 text-sm text-muted">
             {user ? "点击课件可预览，或直接「开始授课」全屏播放。" : "一句话，或一份旧 PPT，生成网页版课件。"}

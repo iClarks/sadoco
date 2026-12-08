@@ -223,7 +223,7 @@ export default function CoursePlayer({
         <div className={styles.progressFill} style={{ width: `${((i + 1) / total) * 100}%` }} />
       </div>
       <div className={styles.topbar}>
-        <span className={styles.brand}>SaDoCo · AI 编程</span>
+        <span className={styles.brand}>SayDoCo · AI 编程</span>
         <span>
           {i + 1} / {total}
         </span>

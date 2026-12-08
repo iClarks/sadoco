@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 // 离线兜底页：文档请求在离线且无缓存时由 Service Worker 回退到此（见 src/app/sw.ts）。
-export const metadata = { title: "离线 · SaDoCo" };
+export const metadata = { title: "离线 · SayDoCo" };
 
 export default function OfflinePage() {
   return (
