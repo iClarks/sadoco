@@ -120,7 +120,7 @@
   html, body { background: #fff !important; }
   /* .aria-status is reveal's 1px live region pinned below the last slide — it
      alone pushed the document 1px past the last page and printed a blank 35th. */
-  .appbar, .viewer__bar, .viewer__notes, .viewer__help, .rotate-hint, .toast,
+  .appbar, .viewer__bar, .viewer__tools, .viewer__notes, .viewer__help, .rotate-hint, .toast,
   .reveal .controls, .reveal .progress, .reveal .slide-number, .reveal .backgrounds, .reveal .aria-status {
     display: none !important;
   }
@@ -170,4 +170,19 @@
     visibility: visible !important;
     transform: none !important;
   }
+}
+
+/* Touch playback: keep reveal's arrow cluster (already ~3.6em) clear of the
+   home indicator, and park the slide number on the other side so they don't stack. */
+@media (pointer: coarse) {
+  .player .reveal .controls {
+    right: max(4px, env(safe-area-inset-right, 0px));
+    bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  }
+  .player .reveal .slide-number {
+    left: max(12px, env(safe-area-inset-left, 0px));
+    right: auto;
+    bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  }
+  .player .reveal .progress { height: 6px; }
 }

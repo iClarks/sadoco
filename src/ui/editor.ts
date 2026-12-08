@@ -126,7 +126,7 @@ function mountEditor(root: HTMLElement, deck: Deck, cleanups: Array<() => void>,
         <label class="f"><span>${t('ed.org')}</span><input class="form-input" data-meta="brand.org" value="${escapeHtml(deck.branding?.org ?? '')}" placeholder="${escapeHtml(t('settings.org'))}"></label>
         <label class="f"><span>${t('ed.date')}</span><input class="form-input" data-meta="brand.date" value="${escapeHtml(deck.branding?.date ?? '')}" placeholder="${escapeHtml(t('ed.datePlaceholder'))}"></label>
         <label class="f"><span>Logo</span>
-          <span style="display:flex; gap:8px">
+          <span class="ed-logo">
             <input class="form-input" data-meta="brand.logo" value="${escapeHtml(deck.branding?.logo ?? '')}" placeholder="${escapeHtml(t('ed.logoPlaceholder'))}" style="flex:1; min-width:0">
             <label class="btn btn--ghost btn--sm" style="flex:none">${t('settings.upload')}<input type="file" accept="image/*" data-brand-logo-file hidden></label>
           </span>

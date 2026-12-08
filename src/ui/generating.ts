@@ -52,7 +52,7 @@ export function generateAndPlay(
   const el = document.createElement('div')
   el.className = 'overlay'
   el.innerHTML = `
-    <div class="gen card gen--film" style="padding:28px">
+    <div class="gen card gen--film">
       <h2>${t('gen.title')}</h2>
       <p data-progress>${t('gen.subtitle').replace('{topic}', escapeHtml(trimmed)).replace('{n}', String(total))}</p>
       <div class="gen-film" data-film>
@@ -248,7 +248,7 @@ export function quickGenerateAndPlay(topic: string, opts: GenerateOptions): void
   const el = document.createElement('div')
   el.className = 'overlay'
   el.innerHTML = `
-    <div class="gen card gen--film" style="padding:28px">
+    <div class="gen card gen--film">
       <h2>${t('gen.title')}</h2>
       <p data-progress>${t('gen.quickNote').replace('{topic}', escapeHtml(trimmed))}</p>
       <div class="gen-film" data-film></div>

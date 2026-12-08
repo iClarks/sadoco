@@ -11,7 +11,7 @@
     "start": "node server/index.mjs",
     "preview": "vite preview --host",
     "typecheck": "tsc -b",
-    "test": "node --experimental-strip-types --import ./scripts/register-ts.mjs --test server/security.test.mjs src/llm/intent.test.ts",
+    "test": "node --experimental-strip-types --import ./scripts/register-ts.mjs --test server/security.test.mjs src/llm/intent.test.ts scripts/layout-responsive.test.mjs",
     "icons": "node scripts/gen-icons.mjs",
     "eval": "node scripts/eval/run-eval.mjs"
   },

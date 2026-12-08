@@ -129,27 +129,29 @@ export function renderHome(view: HTMLElement): () => void {
           <p class="composer__material-hint">${t('home.materialHint')}</p>
         </div>
       </details>
-      <div class="composer__row">
-        <label class="field"><span>${t('home.field.theme')}</span>
-          <select class="select" data-theme>
-            ${THEME_OPTIONS.map((o) => `<option value="${o.value}">${escapeHtml(t(o.key))}</option>`).join('')}
-          </select>
-        </label>
-        <label class="field"><span>${t('home.field.duration')}</span>
-          <select class="select" data-duration>
-            ${durationOptions().map((o) => `<option value="${o.value}">${escapeHtml(o.label)}</option>`).join('')}
-          </select>
-        </label>
-        <label class="field"><span>${t('home.field.tone')}</span>
-          <select class="select" data-tone>
-            ${TONE_OPTIONS.map((o) => `<option value="${escapeHtml(o.value)}">${escapeHtml(t(o.key))}</option>`).join('')}
-          </select>
-        </label>
+      <div class="composer__controls">
         <div class="composer__actions">
+          <button class="btn btn--primary" data-quick title="${escapeHtml(t('home.quickHint'))}">${icons.sparkles} ${t('home.quick')}</button>
           <button class="btn btn--ghost" data-sample>${icons.play} ${t('home.sample')}</button>
           <button class="btn btn--ghost" data-templates title="${escapeHtml(t('home.templatesHint'))}">${icons.library} ${t('home.templates')}</button>
           <button class="btn btn--ghost" data-generate title="${escapeHtml(t('home.customHint'))}">${icons.settings} ${t('home.custom')}</button>
-          <button class="btn btn--primary" data-quick title="${escapeHtml(t('home.quickHint'))}">${icons.sparkles} ${t('home.quick')}</button>
+        </div>
+        <div class="composer__options">
+          <label class="field"><span>${t('home.field.theme')}</span>
+            <select class="select" data-theme>
+              ${THEME_OPTIONS.map((o) => `<option value="${o.value}">${escapeHtml(t(o.key))}</option>`).join('')}
+            </select>
+          </label>
+          <label class="field"><span>${t('home.field.duration')}</span>
+            <select class="select" data-duration>
+              ${durationOptions().map((o) => `<option value="${o.value}">${escapeHtml(o.label)}</option>`).join('')}
+            </select>
+          </label>
+          <label class="field"><span>${t('home.field.tone')}</span>
+            <select class="select" data-tone>
+              ${TONE_OPTIONS.map((o) => `<option value="${escapeHtml(o.value)}">${escapeHtml(t(o.key))}</option>`).join('')}
+            </select>
+          </label>
         </div>
       </div>
     </div>

@@ -59,6 +59,7 @@ const DICT: Record<string, Entry> = {
   'nav.login': { zh: '登录', en: 'Log in' },
   'nav.register': { zh: '注册', en: 'Sign up' },
   'nav.logout': { zh: '退出', en: 'Log out' },
+  'nav.primary': { zh: '主导航', en: 'Primary' },
   'lang.toggle': { zh: 'EN', en: '中文' },
   'lang.toggleTitle': { zh: 'Switch to English', en: '切换到中文' },
 
