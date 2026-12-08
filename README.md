@@ -2,16 +2,16 @@
 
 输入一句话主题，AI 编排结构与版式，生成一份 HTML 课件，并在浏览器里像 PPT 一样播放。界面、播放器、主题和生成流程来自 [ppt2html-v3](https://github.com/clarkyu/ppt2html-v3)（Vite + TypeScript，无框架，reveal.js，IndexedDB，浏览器内 BYOK）。
 
-公开站点是 **https://saydoco.com**，同时提供 **https://www.saydoco.com**。界面上的名字是 SayDoCo。仓库、包名和 Railway 服务名是 `sadoco`。域名是 saydoco.com。
+公开站点是 **https://saydoco.com**，同时提供 **https://www.saydoco.com**。界面上的名字是 SayDoCo。仓库是 `iClarks/saydoco`，包名是 `saydoco`，Railway 项目和服务名是 `saydoco`。域名是 saydoco.com。
 
 ## 部署到哪里
 
 | 站点 | Railway 服务 | 跑什么 |
 | --- | --- | --- |
-| https://saydoco.com 与 https://www.saydoco.com | 现有服务 **`sadoco`** | 本分支的 v3 应用（合并进默认分支后由该服务发布） |
-| https://v1.saydoco.com | 独立服务 **`sadoco-v1`** | 冻结的旧 Next.js 应用，钉在 `claude/prd-code-implementation-1obd5h` 的提交 `ab1a8a3` |
+| https://saydoco.com 与 https://www.saydoco.com | 现有服务 **`saydoco`** | 本分支的 v3 应用（合并进默认分支后由该服务发布） |
+| https://v1.saydoco.com | 独立服务 **`saydoco-v1`** | 冻结的旧 Next.js 应用，钉在 `claude/prd-code-implementation-1obd5h` 的提交 `ab1a8a3` |
 
-不要把本应用接到 `sadoco-v1`，也不要改 v1 的域名或提交钉扎。不要改 apex / www 的 DNS。不要 force-push 或改写 `claude/prd-code-implementation-1obd5h`。
+不要把本应用接到 `saydoco-v1`，也不要改 v1 的域名或提交钉扎。不要改 apex / www 的 DNS。不要 force-push 或改写 `claude/prd-code-implementation-1obd5h`。
 
 `AUTH_URL` 在生产环境必须是 **`https://saydoco.com`**。www 与 apex 共用登录态。v1 只属于旧应用。
 
@@ -39,13 +39,13 @@ npm run build      # 类型检查 + 生产构建到 dist/
 npm start          # 用 $PORT（默认 8080）同时提供静态站和 /api
 ```
 
-本地 `.env` 里的 `AUTH_URL` 保持 `http://localhost:5173`，浏览器才会收下 cookie。生产服务 `sadoco` 上改为 `https://saydoco.com`。
+本地 `.env` 里的 `AUTH_URL` 保持 `http://localhost:5173`，浏览器才会收下 cookie。生产服务 `saydoco` 上改为 `https://saydoco.com`。
 
 ## Railway
 
-服务 **`sadoco`**（已绑定 saydoco.com 与 www.saydoco.com）使用本仓库的 `Dockerfile`。进程监听 Railway 注入的 `PORT`（常见为 8080）。健康检查是 `GET /health`。
+服务 **`saydoco`**（已绑定 saydoco.com 与 www.saydoco.com）使用本仓库的 `Dockerfile`。进程监听 Railway 注入的 `PORT`（常见为 8080）。健康检查是 `GET /health`。
 
-在 **`sadoco`** 上设置（不要设到 `sadoco-v1`）：
+在 **`saydoco`** 上设置（不要设到 `saydoco-v1`）：
 
 | 变量 | 值 |
 | --- | --- |

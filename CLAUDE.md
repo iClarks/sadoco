@@ -4,8 +4,8 @@
 （`AUTH_URL=https://saydoco.com`）。代码来自 ppt2html-v3：Vite + TypeScript + reveal.js
 + IndexedDB + 浏览器 BYOK，再加上 `server/` 的邮箱密码登录和课件同步。
 
-- 部署目标是 Railway 服务 **`sadoco`**（apex / www）。不要把本应用部署到 **`sadoco-v1`**。
-  `sadoco-v1` 是冻结的旧 Next.js 应用，钉在 `ab1a8a3`，站点是 https://v1.saydoco.com。
+- 部署目标是 Railway 项目 **`saydoco`** 的服务 **`saydoco`**（apex / www）。不要把本应用部署到 **`saydoco-v1`**。
+  `saydoco-v1` 是冻结的旧 Next.js 应用，钉在 `ab1a8a3`，站点是 https://v1.saydoco.com。
 - 不要 force-push、删除或改写 `claude/prd-code-implementation-1obd5h`。
 - 系统模型 key 与图库 key **不得**打进客户端包。生成只用用户自己的 key。
 - 详细产品说明见 `README.md`。上游开发史见 `docs/DEVLOG.md`。

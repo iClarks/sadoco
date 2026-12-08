@@ -118,7 +118,7 @@ export function start(env = process.env) {
     server.listen(port, host, () => {
       const address = server.address()
       const shown = address && typeof address === 'object' ? address.port : port
-      console.log(`sadoco listening on ${host}:${shown}`)
+      console.log(`saydoco listening on ${host}:${shown}`)
       resolve(server)
     })
   })
