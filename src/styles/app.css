@@ -609,6 +609,15 @@ textarea.form-input { resize: vertical; line-height: 1.5; }
 .understand { display: flex; flex-direction: column; gap: 6px; margin: 18px 0 6px; }
 .understand > label { font-size: 13px; font-weight: 650; color: var(--brand); }
 .understand__text { resize: vertical; line-height: 1.5; min-height: 52px; }
+.intent-purpose { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.intent-purpose > span { font-size: 13px; font-weight: 650; color: var(--text-strong); }
+.intent-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.intent-fields label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.intent-fields label span { font-size: 13px; font-weight: 650; color: var(--text-strong); }
+.intent-fields__wide { grid-column: 1 / -1; }
+@media (max-width: 560px) {
+  .intent-fields { grid-template-columns: 1fr; }
+}
 
 .outline__total { margin-top: 8px; font-size: 13px; color: var(--text-muted); }
 .outline__total b { color: var(--text-strong); font-weight: 700; }

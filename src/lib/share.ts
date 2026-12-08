@@ -73,8 +73,8 @@ export function shareSupported(): boolean {
 }
 
 /** The deck, minus what must not travel (ids, timestamps, bulky data URLs).
- * NOTE: this is an ALLOWLIST — `deck.material` (the user's pasted source
- * material) is deliberately absent and must never be added here. */
+ * NOTE: this is an ALLOWLIST — `deck.material` and `deck.intent` are
+ * deliberately absent and must never be added here. */
 function portable(deck: Deck): Record<string, unknown> {
   const logo = deck.branding?.logo
   const branding =

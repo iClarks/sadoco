@@ -14,6 +14,7 @@ import { extractJson } from './extractJson'
 import { deckIsCjk } from '../lib/lang'
 import { sliceMaterial, SLICE_THRESHOLD } from '../lib/materialSlice'
 import { t } from '../i18n'
+import { intentContract } from './intent'
 
 /** Pages per LLM call — big enough to keep flow, small enough to never truncate. */
 const BATCH = 6
@@ -37,7 +38,8 @@ const NOTES_SYSTEM = `你是资深演讲撰稿人。任务：为一套已完成�
 5. 【长度】内容页每页约 120~220 字（英文 80~150 词）；封面 / 章节 / 结束页约 60~120 字。信息密集的页可到 250 字，不要更长。
 6. 【语言】与课件内容语言一致。输出纯文本讲稿：不用 Markdown、不用列表符号、不要用引号把讲稿包起来。
 7. 必须覆盖【本次撰写】列出的每一页：page 用列出的页码，不要漏页，也不要写列表之外的页。
-8. 【引用素材】若下方提供了「参考素材」：讲稿展开时**优先引用素材中的数字、事实与案例**并保真（不曲解、不夸大）；页面上没写下、但素材里有的相关细节与背景，正是讲稿应该补充展开的内容。素材未覆盖之处绝不编造数字或名言。`
+8. 【引用素材】若下方提供了「参考素材」：讲稿展开时**优先引用素材中的数字、事实与案例**并保真（不曲解、不夸大）；页面上没写下、但素材里有的相关细节与背景，正是讲稿应该补充展开的内容。素材未覆盖之处绝不编造数字或名言。
+9. 【沿用意图】若给出了「课件意图」：口吻和例子对准那位听众，必讲点要在讲稿里被讲到，不要另起一套与主题无关的背景故事。`
 
 function stripMd(s: string | undefined): string {
   return (s ?? '').replace(/\*\*(.+?)\*\*/g, '$1')
@@ -89,7 +91,9 @@ function batchPrompt(deck: Deck, from: number, to: number): string {
     const scoped = mat.length > SLICE_THRESHOLD ? sliceMaterial(mat, `${query} ${deck.title}`) : mat
     materialBlock = `\n\n参考素材（生成本课件时用户提供，讲稿展开优先引用其中的事实）：\n"""\n${scoped}\n"""`
   }
+  const intentBlock = intentContract(deck.intent)
   return `课件《${deck.title}》，共 ${deck.slides.length} 页，讲稿语言：${lang}。
+${intentBlock ? `\n${intentBlock}\n` : ''}
 
 全篇页面一览：
 ${overview}

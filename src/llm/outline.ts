@@ -1,4 +1,6 @@
 import {
+  type DeckIntent,
+  type DeckPurpose,
   type GenerateOptions,
   type Outline,
   type OutlineSlide,
@@ -12,7 +14,15 @@ import {
 import type { LlmSettings } from './settings'
 import { streamText, type GenerateHandlers } from './client'
 import { extractJson } from './extractJson'
-import { DECK_SCHEMA_GUIDE, contextBlock } from './prompt'
+import {
+  PART_SYSTEM,
+  SEGMENT_SYSTEM,
+  STRUCTURE_SYSTEM,
+  partUserPrompt,
+  segmentUserPrompt,
+  structureUserPrompt,
+} from './planPrompt'
+import { PURPOSES, adoptModelIntent, fallbackSections, pinMustInclude, restatement, sectionsLookGeneric } from './intent'
 import { slidesForMinutes } from '../lib/duration'
 import { deckIsCjk } from '../lib/lang'
 import { sliceMaterial, SLICE_THRESHOLD } from '../lib/materialSlice'
@@ -64,23 +74,6 @@ async function genJson(run: () => Promise<string>, attempts = 3): Promise<unknow
 
 /* ------------------------- step 1: overall structure ------------------------- */
 
-const STRUCTURE_SYSTEM = `你是课件结构规划专家。这是**第一步**：先规划课件的「整体结构」（分成哪几个部分），供用户确认后，再细化每一页。
-
-严格只输出一个 JSON 对象，不要解释或代码块标记：
-{ "understanding": "一句话还原用户想要的课件：讲给谁、达到什么目的、重点是什么",
-  "title": "课件标题", "subtitle": "副标题",
-  "theme": "aurora|ink|sunrise|forest|noir|sand|rose",
-  "sections": [ { "title": "部分标题", "brief": "这一部分讲什么（一句话）", "pages": 4 } ] }
-
-规则：
-1. understanding：用一句话**准确复述用户意图**（结合主题与引导回答），像在向用户确认"你是想要……对吗"。要具体、贴合，不空泛。
-2. sections：把课件分成循序渐进的**内容部分**（不含封面与结束页），不要展开到每一页。brief 写出这一部分的**核心论点或结论**，不要「介绍…/分析…」式的目录描述。
-3. 部分数量与分享时长 / 期望页数匹配：**约每 6~8 分钟一个部分**——短（≤10 分钟）2~3 个；中（约 15~20 分钟）3~5 个；长（≥30 分钟）**5~7 个**。时间越长部分越多、越细。
-4. pages：为每个部分给出建议页数（正整数，**含该部分的分隔页**）；内容多 / 重要的部分多给。所有部分 pages 之和应约等于「期望页数」减 2（封面、结束各 1 页）。
-5. title/subtitle 精炼有力；theme 依主题气质选择（科技/商业→aurora 或 noir；人文/教育→ink、sunrise 或 sand；自然/健康→forest；情感/创意/营销→rose）。
-6. 语言与主题保持一致。
-7. 若上下文提供了「参考素材」且其中已含清晰的提纲/标题层级/编号列表：sections 必须**沿用素材的划分与顺序**（可合并过碎的层级），并在 understanding 中说明是基于用户的提纲；若素材只是事实与数据的堆积，则自行提炼结构，并把素材要点分配到最相关的部分。`
-
 export async function generateStructure(
   topic: string,
   opts: GenerateOptions,
@@ -90,17 +83,7 @@ export async function generateStructure(
   current?: Structure,
   instruction?: string,
 ): Promise<Structure> {
-  const user =
-    `${contextBlock(topic, opts)}\n\n` +
-    (current
-      ? `当前结构（用户可能已手动编辑，请在此基础上调整而非从零重来）：${JSON.stringify({
-          title: current.title,
-          subtitle: current.subtitle,
-          sections: current.sections,
-        })}\n\n`
-      : '') +
-    (instruction ? `用户对结构的调整要求（请据此重新规划）：${instruction}\n\n` : '') +
-    `请先输出「整体结构」JSON（只列几个部分，不要展开到每一页）。只输出 JSON。`
+  const user = structureUserPrompt(topic, opts, current, instruction)
   // Streamed so thinking-heavy models don't leave the user on a bare spinner.
   const raw = await genJson(() => streamText(STRUCTURE_SYSTEM, user, settings, handlers))
   return normalizeStructure(raw, topic, opts)
@@ -129,9 +112,26 @@ function allocatePages(weights: number[], budget: number): number[] {
   return alloc
 }
 
-function normalizeStructure(raw: unknown, topic: string, opts: GenerateOptions): Structure {
+function readModelIntent(raw: Record<string, unknown>): Partial<DeckIntent> {
+  const purposeRaw = asStr(raw.purpose)
+  const purpose = (PURPOSES as readonly string[]).includes(purposeRaw) ? (purposeRaw as DeckPurpose) : undefined
+  const must = Array.isArray(raw.mustInclude)
+    ? raw.mustInclude.map((x) => asStr(x)).filter(Boolean)
+    : []
+  return {
+    purpose,
+    audience: asStr(raw.audience) || undefined,
+    outcome: asStr(raw.outcome) || undefined,
+    mustInclude: must,
+  }
+}
+
+export function normalizeStructure(raw: unknown, topic: string, opts: GenerateOptions): Structure {
   const o = asObj(raw)
   const rawSecs = Array.isArray(o.sections) ? o.sections : []
+  const local = opts.intent ?? { purpose: 'explain' as const, mustInclude: [], avoid: [], specificity: 'medium' as const, gaps: [] }
+  const intent = adoptModelIntent(local, readModelIntent(o))
+  const zh = deckIsCjk({ title: topic })
 
   const sections: Section[] = []
   const weights: number[] = []
@@ -145,10 +145,16 @@ function normalizeStructure(raw: unknown, topic: string, opts: GenerateOptions):
     sections.push({ title: title || (brief as string), brief: title ? brief : undefined })
     if (sections.length >= 8) break
   }
-  if (!sections.length) {
-    sections.push({ title: '背景与概念' }, { title: '核心内容' }, { title: '应用与小结' })
-    weights.push(1, 1, 1)
+  if (!sections.length || sectionsLookGeneric(sections)) {
+    sections.length = 0
+    weights.length = 0
+    for (const s of fallbackSections(intent, topic, zh)) {
+      sections.push(s)
+      weights.push(1)
+    }
   }
+  const pinned = pinMustInclude(sections, intent, zh)
+  sections.splice(0, sections.length, ...pinned)
 
   // Allocate a page budget per part (reserving cover + end). Each part ≥2 pages.
   const target = opts.slideCount ?? (opts.durationMinutes ? slidesForMinutes(opts.durationMinutes) : 10)
@@ -158,7 +164,11 @@ function normalizeStructure(raw: unknown, topic: string, opts: GenerateOptions):
 
   const title = asStr(o.title) || topic.slice(0, 40)
   return {
-    understanding: asStr(o.understanding) || undefined,
+    understanding: restatement(intent, topic, asStr(o.understanding) || undefined, zh),
+    purpose: intent.purpose,
+    audience: intent.audience,
+    outcome: intent.outcome,
+    mustInclude: intent.mustInclude,
     title,
     subtitle: asStr(o.subtitle) || undefined,
     theme: coerceTheme(o.theme, opts.theme),
@@ -167,20 +177,6 @@ function normalizeStructure(raw: unknown, topic: string, opts: GenerateOptions):
 }
 
 /* --------------- step 2: detail ONE part at a time (streamed) --------------- */
-
-const PART_SYSTEM = `你是课件逐页规划专家。下面给你整份课件的结构，以及**当前要细化的一个部分**。只为**这一个部分**生成逐页大纲——不要生成其它部分、也不要封面(cover)或结束页(end)。
-
-严格只输出一个 JSON 对象，不要解释或代码块标记：
-{ "slides": [ { "layout": "版式", "title": "页标题", "brief": "一句话要点" } ] }
-
-版式(layout)取值：section / bullets / two-col / big-number / stats / quote / comparison / timeline / code / image-text（本部分不要用 cover / end）
-
-规则：
-1. 按给定的目标页数生成：**第 1 页 layout=section**（该部分的分隔页，标题即部分标题），其后为内容页。
-2. 版式看内容形态选择：有真实数字支撑的结论→big-number；多个并列关键数字→stats；流程/步骤/发展史→timeline；方案取舍→comparison；正反两面→two-col；权威引言(真实可溯源)→quote；连贯叙述的背景/故事→image-text；并列观点→bullets。**不要连续超过 2 页 bullets**；若本部分内容适合，安排一页 big-number / quote / timeline / comparison 制造记忆点——不硬凑。
-3. brief 写出该页的**核心结论、关键数据或具体例子本身**，不要「介绍…/分析…」式的目录描述。特殊版式的 brief 要携带关键素材：big-number 写出那个数字及含义；quote 写出引言与出处；timeline 列出步骤名；comparison 写明对比双方与结论。
-4. 语言与主题一致，与整份课件连贯。
-5. 若给出了「前面部分已确认的页面」：不要与其重复主题或素材；延续其术语与口径；自然承接上一部分的结尾。`
 
 /** Generate (streaming) the pages for a single confirmed part. */
 export async function generatePartPages(
@@ -197,20 +193,15 @@ export async function generatePartPages(
 ): Promise<OutlineSlide[]> {
   const sec = structure.sections[index]
   const pages = sec?.pages ?? 3
-  const overview = {
-    title: structure.title,
-    sections: structure.sections.map((s, i) => ({ n: i + 1, title: s.title })),
-  }
-  const prior = (confirmed ?? []).map((s) => ({ layout: s.layout, title: s.title, brief: s.brief }))
-  const user =
-    `${contextBlock(topic, sliceOptsFor(opts, `${sec?.title ?? ''} ${sec?.brief ?? ''} ${topic}`))}\n\n` +
-    `整份课件结构（供参考，保持连贯）：${JSON.stringify(overview)}\n\n` +
-    (prior.length
-      ? `前面部分已确认的页面（不要重复其内容，延续其术语与风格）：${JSON.stringify(prior)}\n\n`
-      : '') +
-    `当前要细化的部分（第 ${index + 1}/${structure.sections.length} 个）：${JSON.stringify(sec)}\n\n` +
-    (instruction ? `用户对这一部分的额外调整要求（请据此重写）：${instruction}\n\n` : '') +
-    `请只输出这一部分的 slides JSON，共约 ${pages} 页，第 1 页为 section 分隔页（标题：${sec?.title ?? ''}）。只输出 JSON。`
+  const user = partUserPrompt(
+    topic,
+    sliceOptsFor(opts, `${sec?.title ?? ''} ${sec?.brief ?? ''} ${topic}`),
+    structure,
+    index,
+    pages,
+    confirmed,
+    instruction,
+  )
 
   const raw = await genJson(() => streamText(PART_SYSTEM, user, settings, handlers))
   return normalizePartSlides(raw, sec)
@@ -284,15 +275,6 @@ function normalizeOutline(raw: unknown, topic: string, themeHint?: ThemeName): O
 // spreads quality thin across pages; segments keep every call small, allow
 // per-segment retry without redoing finished pages, and enable live per-slide
 // previews while streaming.
-
-const SEGMENT_SYSTEM = `${DECK_SCHEMA_GUIDE}
-
-现在你在为一份**用户已确认大纲**的课件生成其中**一段连续的页面**。请严格遵守：
-- 只输出一个 JSON 对象：{ "slides": [ SlideObject, ... ] } —— 只含本段页面，按给定顺序。
-- 每页的 layout 与 title 照大纲执行，**不要增删或重排**。
-- 每页的 brief 是用户确认过的要点：成稿内容必须**覆盖并深化 brief**，不得偏题，不得丢弃 brief 中给出的数字 / 案例 / 结论。
-- 与「前文已生成页面」保持连贯：延续其术语与口径，不重复其内容。
-- 若要求「详实丰富」，体现在措辞更具体、例子更完整、note 更充分——页数不变。`
 
 /** Split outline slides into generation segments: a new segment starts at each
     section divider (the cover rides with the first chunk); oversized segments
@@ -384,13 +366,14 @@ export async function generateSegmentSlides(
 ): Promise<Array<Record<string, unknown>>> {
   const seg = segments[segIndex]
   const segQuery = seg.map((s) => `${s.title} ${s.brief ?? ''}`).join(' ')
-  const user =
-    `${contextBlock(topic, sliceOptsFor(opts, `${segQuery} ${topic}`))}\n\n` +
-    `课件标题：《${outline.title}》${outline.subtitle ? `（${outline.subtitle}）` : ''}，theme=${outline.theme}\n` +
-    `整份大纲（供连贯参考）：${JSON.stringify(outline.slides.map((s, n) => ({ n: n + 1, layout: s.layout, title: s.title })))}\n\n` +
-    (priorTitles.length ? `前文已生成页面的标题：${JSON.stringify(priorTitles)}\n\n` : '') +
-    `本段要生成的页面（第 ${segIndex + 1}/${segments.length} 段，共 ${seg.length} 页）：${JSON.stringify(seg)}\n\n` +
-    `请输出本段的 {"slides":[...]} JSON，共 ${seg.length} 页，每页 layout/title 与上面一致。只输出 JSON。`
+  const user = segmentUserPrompt(
+    topic,
+    sliceOptsFor(opts, `${segQuery} ${topic}`),
+    outline,
+    segments,
+    segIndex,
+    priorTitles,
+  )
 
   const raw = await genJson(() => streamText(SEGMENT_SYSTEM, user, settings, handlers))
   const o = asObj(raw)

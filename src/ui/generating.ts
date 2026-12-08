@@ -3,6 +3,7 @@ import { generateDeckSpec } from '../llm/client'
 import { loadSettings, isConfigured, activeConfig, newDeckBranding } from '../llm/settings'
 import { normalizeDeck, normalizeSlide } from '../render/normalize'
 import { MATERIAL_MAX_CHARS } from '../llm/prompt'
+import { prepareOptions, sanitizeIntent } from '../llm/intent'
 import { mountSlidePreview } from '../render/preview'
 import { saveDeck } from '../store/db'
 import { navigate } from '../router'
@@ -35,6 +36,7 @@ export function generateAndPlay(
   hooks: GenerateHooks = {},
 ): void {
   const trimmed = topic.trim()
+  opts = prepareOptions(trimmed, opts)
   const settings = loadSettings()
   if (!isConfigured(settings)) {
     toast(t('err.noKey'))
@@ -115,9 +117,12 @@ export function generateAndPlay(
       { prompt: trimmed, model, theme: outline.theme },
     )
     deck.branding = newDeckBranding(settings)
-    // Keep the generation material on the deck (local only — the share-link
-    // allowlist excludes it) so the speaker-script pass can quote real facts.
+    // Keep the generation material and the intent brief on the deck (local
+    // only — the share-link allowlist excludes both) so later rewrites and
+    // the speaker script stay on the deck the user asked for.
     if (opts.material?.trim()) deck.material = opts.material.trim().slice(0, MATERIAL_MAX_CHARS)
+    const kept = sanitizeIntent(opts.intent)
+    if (kept) deck.intent = kept
     // Background images are fetched lazily in the player (non-blocking).
     // A save failure is NOT a generation failure: its retry only re-saves
     // (nothing regenerated or billed), instead of re-streaming the last
@@ -230,6 +235,7 @@ export function quickGenerateAndPlay(topic: string, opts: GenerateOptions): void
     toast(t('err.noTopic'))
     return
   }
+  opts = prepareOptions(trimmed, { ...opts, quick: true })
   const settings = loadSettings()
   if (!isConfigured(settings)) {
     toast(t('err.noKey'))
@@ -319,6 +325,8 @@ export function quickGenerateAndPlay(topic: string, opts: GenerateOptions): void
         const deck = normalizeDeck(spec, { prompt: trimmed, model, theme: opts.theme })
         deck.branding = newDeckBranding(settings)
         if (opts.material?.trim()) deck.material = opts.material.trim().slice(0, MATERIAL_MAX_CHARS)
+        const intent = sanitizeIntent(opts.intent)
+        if (intent) deck.intent = intent
         return saveAndOpen(deck).catch(() => showSaveFail(deck))
       })
       .catch((err: unknown) => {

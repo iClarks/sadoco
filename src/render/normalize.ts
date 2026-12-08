@@ -17,6 +17,7 @@ import { deckIsCjk } from '../lib/lang'
 import { semIconKey } from './semanticIcons'
 import { sanitizeCustomTheme } from './customTheme'
 import { MATERIAL_MAX_CHARS } from '../llm/prompt'
+import { sanitizeIntent } from '../llm/intent'
 
 const LAYOUT_SET = new Set<string>(LAYOUTS)
 const THEME_SET = new Set<string>(THEMES)
@@ -326,9 +327,13 @@ export function sanitizeDeck(
   deck.updatedAt = typeof o.updatedAt === 'number' && Number.isFinite(o.updatedAt) ? o.updatedAt : createdAt
   deck.customTheme = sanitizeCustomTheme(o.customTheme)
   deck.branding = sanitizeBranding(o.branding)
-  // deck.material is a local-only contract (share must never carry it); the
-  // restore path keeps it so speaker scripts can still quote real facts.
+  // deck.material and deck.intent are a local-only contract (share must never
+  // carry them); the restore path keeps them so later AI passes stay faithful.
   const material = opts.allowMaterial && typeof o.material === 'string' ? o.material.trim() : ''
   if (material) deck.material = material.slice(0, MATERIAL_MAX_CHARS)
+  if (opts.allowMaterial) {
+    const intent = sanitizeIntent(o.intent)
+    if (intent) deck.intent = intent
+  }
   return deck
 }

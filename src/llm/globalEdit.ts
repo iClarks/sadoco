@@ -14,6 +14,7 @@ import type { LlmSettings } from './settings'
 import { requestText } from './client'
 import { extractJson } from './extractJson'
 import { t } from '../i18n'
+import { intentContract } from './intent'
 
 export type GlobalEditAction = 'rewrite' | 'drop' | 'move' | 'add' | 'relayout'
 
@@ -53,7 +54,8 @@ const PLAN_SYSTEM = `你是课件整册修改的规划师。给定一份课件�
 5. add 用于新增一页：新页插在**第 page 页之后**（不能插在结束页之后）；instruction 必须自包含——写清新页的主题与要点方向，执行者看不到其他页的修改。需要加几页就输出几个 add。
 6. relayout 用于更换某一页的版式：layout 只能取 section / bullets / two-col / big-number / stats / quote / comparison / timeline / code / image-text 之一，且必须与该页现版式不同；可用 instruction 补充转换侧重点。**封面与结束页绝不更换版式**。
 7. 除 add 外每页最多一个操作（被 add 锚定的页仍可有自己的操作）。
-8. instruction 与课件同语言。`
+8. instruction 与课件同语言。
+9. 若给出了「课件意图」：不要把课件改回通用综述；必讲点不要在删改中丢失，除非用户明确要求删掉。`
 
 function digest(deck: Deck): string {
   const brief = (s: Slide): string => {
@@ -84,8 +86,10 @@ export async function planGlobalEdit(
   settings: LlmSettings,
   signal?: AbortSignal,
 ): Promise<GlobalEditPlan> {
+  const faithful = intentContract(deck.intent)
   const user =
     `课件标题：${deck.title}\n共 ${deck.slides.length} 页，逐页摘要：\n${digest(deck)}\n\n` +
+    (faithful ? `${faithful}\n\n` : '') +
     `用户的全局修改要求：${instruction}\n\n请输出修改计划 JSON。只输出 JSON。`
   const text = await requestText(PLAN_SYSTEM, user, settings, { signal, maxTokens: 2000 })
   const parsed = extractJson(text) as { ops?: unknown }
