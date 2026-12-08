@@ -90,8 +90,8 @@ const DICT: Record<string, Entry> = {
   'struct.headPre': { zh: '先确认整体结构 · ', en: 'Confirm the structure · ' },
   'struct.headPost': { zh: ' 个部分', en: ' parts' },
   'struct.headSub': {
-    zh: '核对听众、讲完要达到什么、必须讲到的点，以及分成哪几个部分。下一步会逐个环节写成具体页面。',
-    en: 'Check who it’s for, what they should leave with, what must be included, and how it splits into parts. Next we write the slides.',
+    zh: '核对听众、讲完要达到什么、必须讲到和不要写的点，以及分成哪几个部分。下一步会逐个环节写成具体页面。',
+    en: 'Check who it’s for, what they should leave with, what to include and leave out, and how it splits into parts. Next we write the slides.',
   },
   'struct.totalPre': { zh: '全篇约 ', en: 'About ' },
   'struct.totalMid': { zh: ' 页 · ', en: ' slides · ' },
@@ -121,6 +121,11 @@ const DICT: Record<string, Entry> = {
   'struct.mustPh': {
     zh: '用顿号或逗号分开，例如：实验步骤、对照实验',
     en: 'Comma-separated, e.g. the steps, a worked example',
+  },
+  'struct.avoidLabel': { zh: '不要写', en: "Don't include" },
+  'struct.avoidPh': {
+    zh: '用顿号或逗号分开，例如：数学推导、竞品',
+    en: 'Comma-separated, e.g. the derivation, competitors',
   },
   'struct.deckTitle': { zh: '课件标题', en: 'Deck title' },
   'struct.deckSubtitle': { zh: '副标题（可选）', en: 'Subtitle (optional)' },
@@ -286,6 +291,16 @@ const DICT: Record<string, Entry> = {
     zh: '最多 8000 字。文件在本机解析，素材只随本次生成发送给你配置的模型，不会上传到任何服务器。',
     en: 'Up to 8000 characters. Files are parsed on-device; material goes only to your configured model — never uploaded to a server.',
   },
+  'home.briefLegend': { zh: '猜到的课件意图', en: 'Guessed brief' },
+  'home.briefHint': {
+    zh: '生成前可以改。不改的话，快速生成仍是一键，并按这个猜测来写。',
+    en: 'Edit before generating, or leave it. Quick generate stays one click and follows this guess.',
+  },
+  'home.briefReset': { zh: '按主题重猜', en: 'Re-guess' },
+  'home.briefNoAudience': { zh: '听众未指定', en: 'audience not set' },
+  'home.briefNoMust': { zh: '无必讲点', en: 'no must-haves' },
+  'home.avoidLabel': { zh: '不要写', en: "Don't include" },
+  'home.avoidPh': { zh: '例如：数学推导', en: 'e.g. the derivation' },
   'home.pasteEmpty': { zh: '剪贴板是空的。', en: 'The clipboard is empty.' },
   'home.pasteFailed': {
     zh: '无法读取剪贴板——请长按输入框手动粘贴。',
@@ -538,8 +553,8 @@ const DICT: Record<string, Entry> = {
   'refine.button': { zh: '一键精修（按质量硬指标扫描全篇，只重写有问题的页）', en: 'Refine pass (scan for quality issues, rewrite only flagged pages)' },
   'refine.title': { zh: '一键精修', en: 'Refine pass' },
   'refine.found': {
-    zh: '按质量硬指标扫描：{n} 页共 {m} 处可修问题（容量超限 / 缺具体锚点 / 标签式要点 / 备注缺失）。AI 将只重写这些页，其余不动，可整体撤销。',
-    en: 'Mechanical scan: {m} issue(s) on {n} page(s) — capacity overruns, missing anchors, label-like bullets, missing notes. Only flagged pages get rewritten; fully undoable.',
+    zh: '按质量硬指标扫描：{n} 页共 {m} 处可修问题（容量超限 / 漏掉必讲点 / 标签式要点 / 备注缺失）。AI 将只重写这些页，其余不动，可整体撤销。',
+    en: 'Mechanical scan: {m} issue(s) on {n} page(s) — capacity overruns, dropped must-include points, label-like bullets, missing notes. Only flagged pages get rewritten; fully undoable.',
   },
   'refine.clean': { zh: '全篇通过质量硬指标检查，没有需要精修的页 ✓', en: 'Every page passes the mechanical checks — nothing to refine ✓' },
   'refine.go': { zh: '开始精修 {n} 页', en: 'Refine {n} page(s)' },

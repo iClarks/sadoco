@@ -263,6 +263,8 @@ export interface Structure {
   audience?: string
   outcome?: string
   mustInclude?: string[]
+  /** Things the user said to leave out. Editable on the structure card. */
+  avoid?: string[]
   title: string
   subtitle?: string
   theme: ThemeName

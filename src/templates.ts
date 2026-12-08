@@ -5,7 +5,7 @@
 //
 // Authored via a parallel writer+judge pass, then mechanically validated
 // against the per-page capacity rules in llm/prompt.ts (titles ≤20 chars,
-// bullets ≤5×≤28, two-col ≤4×≤18, comparison ≤3×4×≤16, icons ∈ 33-key set).
+// bullets ≤5×≤48, two-col ≤4×≤32, comparison ≤3×4×≤28, icons ∈ 33-key set).
 
 import type { Deck, DeckSpec } from './types'
 import { normalizeDeck } from './render/normalize'

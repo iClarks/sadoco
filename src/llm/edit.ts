@@ -141,7 +141,10 @@ export async function generateNewSlide(
   let materialBlock = ''
   const mat = deck.material?.trim()
   if (mat) {
-    const scoped = mat.length > SLICE_THRESHOLD ? sliceMaterial(mat, `${instruction} ${deck.title}`) : mat
+    const scoped =
+      mat.length > SLICE_THRESHOLD
+        ? sliceMaterial(mat, `${instruction} ${deck.title}`, undefined, { mustInclude: deck.intent?.mustInclude })
+        : mat
     materialBlock = `\n\n参考素材（生成本课件时用户提供，优先引用其中的事实）：\n"""\n${scoped}\n"""`
   }
   const faithful = intentContract(deck.intent)

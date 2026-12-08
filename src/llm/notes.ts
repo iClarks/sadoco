@@ -88,7 +88,10 @@ function batchPrompt(deck: Deck, from: number, to: number): string {
   const mat = deck.material?.trim()
   if (mat) {
     const query = deck.slides.slice(from, to).map((s) => `${stripMd(s.title)} ${stripMd(s.subtitle)}`).join(' ')
-    const scoped = mat.length > SLICE_THRESHOLD ? sliceMaterial(mat, `${query} ${deck.title}`) : mat
+    const scoped =
+      mat.length > SLICE_THRESHOLD
+        ? sliceMaterial(mat, `${query} ${deck.title}`, undefined, { mustInclude: deck.intent?.mustInclude })
+        : mat
     materialBlock = `\n\n参考素材（生成本课件时用户提供，讲稿展开优先引用其中的事实）：\n"""\n${scoped}\n"""`
   }
   const intentBlock = intentContract(deck.intent)
