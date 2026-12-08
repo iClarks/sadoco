@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
-# SaDoCo production image: Vite client + a small Node server for
+# SayDoCo production image: Vite client + a small Node server for
 # static files, email/password sessions, and deck sync.
 # Railway injects PORT. Public site: https://saydoco.com and https://www.saydoco.com.
-# Do not use this image on the sadoco-v1 service (that one stays on the frozen Next.js app).
+# Do not use this image on the saydoco-v1 service (that one stays on the frozen Next.js app).
 
 FROM node:22-bookworm-slim AS builder
 WORKDIR /app

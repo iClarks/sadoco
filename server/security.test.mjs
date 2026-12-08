@@ -69,11 +69,11 @@ test('deck ids stay in a safe alphabet', () => {
 })
 
 test('pg ssl follows the connection string or PGSSL', () => {
-  assert.equal(resolvePgSsl({ DATABASE_URL: 'postgres://db/sadoco?sslmode=require' }), undefined)
-  assert.deepEqual(resolvePgSsl({ DATABASE_URL: 'postgres://db/sadoco', PGSSL: 'no-verify' }), {
+  assert.equal(resolvePgSsl({ DATABASE_URL: 'postgres://db/saydoco?sslmode=require' }), undefined)
+  assert.deepEqual(resolvePgSsl({ DATABASE_URL: 'postgres://db/saydoco', PGSSL: 'no-verify' }), {
     rejectUnauthorized: false,
   })
-  assert.equal(resolvePgSsl({ DATABASE_URL: 'postgres://db/sadoco' }), undefined)
+  assert.equal(resolvePgSsl({ DATABASE_URL: 'postgres://db/saydoco' }), undefined)
 })
 
 test('client source does not read build-time API key env vars', () => {

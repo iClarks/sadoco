@@ -1,5 +1,5 @@
 /**
- * Postgres TLS options. Same rules as the previous SaDoCo service: a sslmode
+ * Postgres TLS options. Same rules as the previous SayDoCo service: a sslmode
  * already in DATABASE_URL is left for node-postgres; otherwise PGSSL decides.
  *
  * @param {{ DATABASE_URL?: string, PGSSL?: string }} env
