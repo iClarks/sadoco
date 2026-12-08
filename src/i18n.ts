@@ -52,7 +52,7 @@ interface Entry {
 // be literal transliterations.
 const DICT: Record<string, Entry> = {
   // App shell / nav
-  'app.name': { zh: 'SaDoCo', en: 'SaDoCo' },
+  'app.name': { zh: 'SayDoCo', en: 'SayDoCo' },
   'nav.home': { zh: '首页', en: 'Home' },
   'nav.library': { zh: '我的课件', en: 'My Decks' },
   'nav.settings': { zh: '设置', en: 'Settings' },
@@ -200,9 +200,13 @@ const DICT: Record<string, Entry> = {
   'gen.backToOutline': { zh: '返回大纲', en: 'Back to outline' },
 
   // Home
-  'home.kicker': { zh: 'SaDoCo · AI 课件', en: 'SaDoCo · AI decks' },
-  'auth.loginTitle': { zh: '登录 SaDoCo', en: 'Log in to SaDoCo' },
-  'auth.registerTitle': { zh: '注册 SaDoCo', en: 'Create a SaDoCo account' },
+  'home.kicker': { zh: 'SayDoCo · AI 课件', en: 'SayDoCo · AI decks' },
+  'home.motto': {
+    zh: '说到做到，做不到就早说。',
+    en: "Say what you will Do, and Communicate the moment you know you can't.",
+  },
+  'auth.loginTitle': { zh: '登录 SayDoCo', en: 'Log in to SayDoCo' },
+  'auth.registerTitle': { zh: '注册 SayDoCo', en: 'Create a SayDoCo account' },
   'auth.loginLead': {
     zh: '登录后，课件会保存在你的账号里，换一台浏览器也能打开。不登录也可以在这台浏览器里生成。',
     en: 'Log in to keep decks on your account and open them in another browser. You can still generate on this browser without an account.',

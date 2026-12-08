@@ -116,6 +116,7 @@ export function renderHome(view: HTMLElement): () => void {
   view.innerHTML = `
     <div class="hero">
       <div class="hero__kicker">${icons.sparkles} ${t('home.kicker')}</div>
+      <p class="hero__motto">${t('home.motto')}</p>
       <h1>${t('home.titlePre')}<span class="grad">${t('home.titleHi')}</span></h1>
       <p>${t('home.subtitle')}</p>
     </div>

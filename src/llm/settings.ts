@@ -2,7 +2,7 @@
 // and are sent only to the endpoint they configure).
 //
 // Upstream ppt2html-v3 could bake a system model key and stock-image keys into
-// the public bundle. SaDoCo does not read those build-time variables, so a
+// the public bundle. SayDoCo does not read those build-time variables, so a
 // production build cannot embed them. Generation needs the user's own key.
 // Background search uses Openverse until the user adds their own image keys.
 

@@ -1,6 +1,6 @@
-# SaDoCo — 项目记忆
+# SayDoCo — 项目记忆
 
-产品名 **SaDoCo**。公开地址是 **https://saydoco.com** 与 **https://www.saydoco.com**
+产品名 **SayDoCo**。公开地址是 **https://saydoco.com** 与 **https://www.saydoco.com**
 （`AUTH_URL=https://saydoco.com`）。代码来自 ppt2html-v3：Vite + TypeScript + reveal.js
 + IndexedDB + 浏览器 BYOK，再加上 `server/` 的邮箱密码登录和课件同步。
 

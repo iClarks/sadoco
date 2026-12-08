@@ -42,9 +42,9 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
       manifest: {
-        name: 'SaDoCo · 一句话变精美 PPT',
-        short_name: 'SaDoCo',
-        description: 'SaDoCo：输入一句话，AI 生成精美 HTML 课件，浏览器里像 PPT 一样播放。',
+        name: 'SayDoCo · 一句话变精美 PPT',
+        short_name: 'SayDoCo',
+        description: 'SayDoCo：输入一句话，AI 生成精美 HTML 课件，浏览器里像 PPT 一样播放。',
         lang: 'zh-CN',
         dir: 'ltr',
         theme_color: '#6d5efc',
