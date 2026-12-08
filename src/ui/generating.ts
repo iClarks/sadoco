@@ -10,6 +10,7 @@ import { navigate } from '../router'
 import { toast } from '../lib/toast'
 import { escapeHtml } from '../lib/markdown'
 import { clearDraft } from '../lib/draft'
+import { savePendingGen, clearPendingGen } from '../lib/pendingGen'
 import { t } from '../i18n'
 import type { Deck, GenerateOptions, Outline } from '../types'
 
@@ -238,6 +239,7 @@ export function quickGenerateAndPlay(topic: string, opts: GenerateOptions): void
   opts = prepareOptions(trimmed, { ...opts, quick: true })
   const settings = loadSettings()
   if (!isConfigured(settings)) {
+    savePendingGen({ mode: 'quick', topic: trimmed, opts })
     toast(t('err.noKey'))
     navigate('#/settings')
     return
@@ -292,6 +294,7 @@ export function quickGenerateAndPlay(topic: string, opts: GenerateOptions): void
   // was the old behaviour.
   const saveAndOpen = (deck: Deck): Promise<void> =>
     saveDeck(deck).then(() => {
+      clearPendingGen()
       el.remove()
       navigate(`#/play/${deck.id}`)
     })

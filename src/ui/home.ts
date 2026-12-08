@@ -9,6 +9,7 @@ import { startPageOutline } from './outline'
 import { quickGenerateAndPlay } from './generating'
 import { inferIntent, intentFromEditor } from '../llm/intent'
 import { loadDraft, clearDraft } from '../lib/draft'
+import { loadPendingGen, savePendingGen } from '../lib/pendingGen'
 import { durationOptions, slidesForMinutes } from '../lib/duration'
 import { getLang, t } from '../i18n'
 import { DECKS_CHANGED } from '../account/session'
@@ -341,22 +342,63 @@ export function renderHome(view: HTMLElement): () => void {
     }
   }
 
-  topicEl.addEventListener('input', syncBriefFromTopic)
-  materialEl.addEventListener('input', syncBriefFromTopic)
+  const rememberPending = () => {
+    const pending = loadPendingGen()
+    if (!pending) return
+    const topic = topicEl.value.trim()
+    if (!topic) return
+    savePendingGen({ mode: pending.mode, topic, opts: collectOptions() })
+  }
+
+  const pendingOnArrival = loadPendingGen()
+  if (pendingOnArrival) {
+    topicEl.value = pendingOnArrival.topic
+    const o = pendingOnArrival.opts
+    if (o.material) {
+      materialEl.value = o.material
+      materialBox.open = true
+    }
+    if (o.theme && [...themeEl.options].some((opt) => opt.value === o.theme)) themeEl.value = o.theme
+    if (o.tone && [...toneEl.options].some((opt) => opt.value === o.tone)) toneEl.value = o.tone
+    if (o.durationMinutes) {
+      const v = String(o.durationMinutes)
+      if ([...durationEl.options].some((opt) => opt.value === v)) durationEl.value = v
+    }
+  }
+
+  topicEl.addEventListener('input', () => {
+    syncBriefFromTopic()
+    rememberPending()
+  })
+  materialEl.addEventListener('input', () => {
+    syncBriefFromTopic()
+    rememberPending()
+  })
   for (const el of [briefPurposeEl, briefAudienceEl, briefMustEl, briefAvoidEl]) {
     const mark = () => {
       briefDirty = true
       writeSummary()
+      rememberPending()
     }
     el.addEventListener('input', mark)
     el.addEventListener('change', mark)
   }
+  for (const el of [themeEl, durationEl, toneEl]) el.addEventListener('change', rememberPending)
   placeBrief()
   view.querySelector('[data-brief-reset]')!.addEventListener('click', () => {
     briefDirty = false
     syncBriefFromTopic()
+    rememberPending()
   })
   syncBriefFromTopic()
+  if (pendingOnArrival?.opts.intent || pendingOnArrival?.opts.audience) {
+    if (pendingOnArrival.opts.intent) paintBrief(pendingOnArrival.opts.intent)
+    else if (pendingOnArrival.opts.audience) {
+      briefAudienceEl.value = pendingOnArrival.opts.audience
+      writeSummary()
+    }
+    if (briefDiverges()) briefDirty = true
+  }
 
   const submit = () => startGuidedGeneration(topicEl.value, collectOptions())
   const quick = () => quickGenerateAndPlay(topicEl.value, collectOptions())
@@ -381,6 +423,7 @@ export function renderHome(view: HTMLElement): () => void {
     topicEl.value = chip.dataset.example ?? ''
     briefDirty = false
     syncBriefFromTopic()
+    rememberPending()
     topicEl.focus()
   })
   view.querySelector('[data-shuffle]')!.addEventListener('click', renderChips)
@@ -410,6 +453,7 @@ export function renderHome(view: HTMLElement): () => void {
         const cur = topicEl.value.trim()
         topicEl.value = cur ? `${cur} ${heard}` : heard
         syncBriefFromTopic()
+        rememberPending()
       }
       r.onend = () => {
         rec = null
@@ -450,6 +494,7 @@ export function renderHome(view: HTMLElement): () => void {
         const merged = cur ? `${cur}\n\n${text}` : text
         materialEl.value = merged.slice(0, 8000)
         syncBriefFromTopic()
+        rememberPending()
         if (merged.length > 8000) toast(t('home.materialTruncated'))
         else toast(t('home.materialParsed').replace('{n}', String(text.length)))
         materialEl.focus()
@@ -479,6 +524,7 @@ export function renderHome(view: HTMLElement): () => void {
           const cur = target.value.trim()
           target.value = cur ? `${cur}${target === materialEl ? '\n' : ' '}${got}` : got
           syncBriefFromTopic()
+          rememberPending()
           target.focus()
         })
         .catch(() => toast(t('home.pasteFailed'))) // permission denied / insecure context

@@ -832,6 +832,16 @@ const DICT: Record<string, Entry> = {
   'settings.switchedTo': { zh: '已切到 {label}，填好 API Key 后记得保存', en: 'Switched to {label} — add the API key and save' },
   'settings.logoTooBig': { zh: 'Logo 图片太大，请用小于 ~900KB 的图片', en: 'Logo image is too large — use one under ~900KB' },
   'settings.saved': { zh: '设置已保存', en: 'Settings saved' },
+  'settings.pendingTitle': { zh: '继续生成「{topic}」', en: 'Continue “{topic}”' },
+  'settings.pendingHint': {
+    zh: '主题已保留。填好当前服务的 API Key，点此回到刚才的生成。',
+    en: 'Your topic is kept. Add this provider’s API key, then return to the generation you started.',
+  },
+  'settings.pendingHintReady': {
+    zh: '主题已保留。点此回到刚才的生成。',
+    en: 'Your topic is kept. Continue the generation you started.',
+  },
+  'settings.pendingGo': { zh: '保存并继续 →', en: 'Save and continue →' },
   'settings.resetDone': { zh: '已恢复默认（未保存）', en: 'Reset to defaults (not yet saved)' },
 
   // Editor
