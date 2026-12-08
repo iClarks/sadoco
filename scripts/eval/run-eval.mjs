@@ -5,10 +5,18 @@
 // Modes:
 //   node scripts/eval/run-eval.mjs --local          # sample deck + 6 templates, zero API
 //   node scripts/eval/run-eval.mjs                  # golden-set generation (needs env key)
+//   node scripts/eval/run-eval.mjs --briefs         # 12 frozen briefs, scored on the written key
+//   node scripts/eval/run-eval.mjs --briefs --confirm-key
+//                                                   # same briefs, but the key is locked as intent
+//                                                   # (what happens after the user edits the home brief)
 //   node scripts/eval/run-eval.mjs --mock           # scorer self-test on built-in fixtures
 //   ... --baseline scripts/eval/results/<run>/scores.json   # print deltas vs a past run
-//   ... --only train-comm,report-q2                 # subset of golden topics
+//   ... --only train-comm,report-q2                 # subset
 //   ... --no-render                                 # skip the browser overflow pass
+//
+// Golden and --briefs both call prepareOptions before generateDeckSpec, the
+// same function 快速生成 uses. Intent JSON is written next to each deck.
+// Anchor rate is reported as a diagnostic and is not a decision metric.
 //
 // Real-generation env (BYOK, never committed):
 //   EVAL_LLM_BASE=https://api.deepseek.com  EVAL_LLM_KEY=sk-...  EVAL_LLM_MODEL=deepseek-chat
@@ -23,6 +31,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { TOPICS } from './topics.mjs'
+import { BRIEFS } from './briefs.mjs'
 import { scoreDeck, summarize } from './score.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -35,6 +44,9 @@ const val = (f) => {
 const MODE = has('--mock') ? 'mock' : has('--local') ? 'local' : 'golden'
 const RENDER = !has('--no-render') && MODE !== 'mock'
 const ONLY = val('--only')?.split(',').map((s) => s.trim()).filter(Boolean)
+const USE_BRIEFS = has('--briefs')
+const CONFIRM_KEY = has('--confirm-key')
+const SET = USE_BRIEFS ? BRIEFS : TOPICS
 const PORT = Number(process.env.EVAL_PORT || 5177)
 
 for (const k of ['HTTP_PROXY','HTTPS_PROXY','http_proxy','https_proxy','ALL_PROXY','all_proxy','NO_PROXY','no_proxy']) delete process.env[k]
@@ -76,6 +88,15 @@ const MOCK_EXPECT = [
   ['good 结构零问题', (s) => s.good.structureIssues.length === 0],
   ['good 容量零违规', (s) => s.good.capViolationCount === 0],
   ['good 讲稿覆盖率=1', (s) => s.good.noteCoverage === 1],
+  ['good 必讲全中', (s) => s.good.mustIncludeRate === 1 && s.good.mustIncludeMisses.length === 0],
+  ['good 排除零违规', (s) => s.good.avoidViolations === 0],
+  ['bad 必讲未中且排除被写进正文', (s) => s.bad.mustIncludeRate === 0 && s.bad.avoidViolations >= 1],
+  ['40 字要点不再算超长', (s) => !s.longBullet.capViolations.some((x) => x.includes('bullet 长度'))],
+  ['49 字要点仍算超长', (s) => s.tooLongBullet.capViolations.some((x) => x.includes('bullet 长度'))],
+  ['teach 没练习记用途不符', (s) => s.teach.purposeMismatch === true && s.teach.purposeNotes.some((x) => x.includes('练习'))],
+  ['report 以定义为首章记用途不符', (s) => s.report.purposeMismatch === true],
+  ['persuade 没有请求记用途不符', (s) => s.persuade.purposeMismatch === true],
+  ['explain 不做用途启发式', (s) => s.explain.purposeMismatch === null],
 ]
 
 /* --------------------------- infra helpers ---------------------------- */
@@ -115,13 +136,14 @@ async function withServer(fn) {
 async function collectDecks(page, base) {
   if (MODE === 'local') {
     await page.goto(base + '/#/', { waitUntil: 'networkidle' })
-    return page.evaluate(async () => {
+    const decks = await page.evaluate(async () => {
       const { getSampleDeck } = await import('/src/sample.ts')
       const { TEMPLATES, instantiateTemplate } = await import('/src/templates.ts')
       const out = { sample: getSampleDeck() }
       for (const t of TEMPLATES) out[`tpl-${t.slug}`] = instantiateTemplate(t, `eval-${t.slug}`)
       return JSON.parse(JSON.stringify(out))
     })
+    return { decks, intents: {} }
   }
   // golden: real generation through the app's own quick pipeline.
   const cfg = {
@@ -140,24 +162,47 @@ async function collectDecks(page, base) {
       images: { enabled: false, mode: 'abstract', abstractStyle: 'auto', unsplashKey: '', pexelsKey: '', pixabayKey: '' },
     }))
   }, cfg)
-  const topics = TOPICS.filter((t) => !ONLY || ONLY.includes(t.id))
+  const topics = SET.filter((t) => !ONLY || ONLY.includes(t.id))
   const decks = {}
+  const intents = {}
   for (const t of topics) {
     process.stdout.write(`  生成 ${t.id} … `)
     try {
-      decks[t.id] = await page.evaluate(async ({ topic, opts }) => {
+      const got = await page.evaluate(async ({ topic, opts, key, confirmKey }) => {
         const { generateDeckSpec } = await import('/src/llm/client.ts')
         const { loadSettings } = await import('/src/llm/settings.ts')
         const { normalizeDeck } = await import('/src/render/normalize.ts')
-        const spec = await generateDeckSpec(topic, opts, loadSettings())
-        return JSON.parse(JSON.stringify(normalizeDeck(spec, { prompt: topic })))
-      }, t)
-      console.log(`${decks[t.id].slides.length} 页`)
+        const { prepareOptions } = await import('/src/llm/intent.ts')
+        // Same entry as 快速生成: prepareOptions attaches the brief before the one call.
+        let next = { ...(opts ?? {}), quick: true }
+        if (confirmKey && key) {
+          next = {
+            ...next,
+            audience: key.audience,
+            intent: {
+              purpose: key.purpose,
+              audience: key.audience,
+              outcome: key.outcome,
+              mustInclude: key.mustInclude ?? [],
+              avoid: key.avoid ?? [],
+              specificity: 'high',
+              gaps: [],
+            },
+          }
+        }
+        const prepared = prepareOptions(topic, next)
+        const spec = await generateDeckSpec(topic, prepared, loadSettings())
+        const deck = normalizeDeck(spec, { prompt: topic })
+        return JSON.parse(JSON.stringify({ deck, intent: prepared.intent ?? null }))
+      }, { topic: t.topic, opts: t.opts ?? {}, key: t.key ?? null, confirmKey: CONFIRM_KEY })
+      decks[t.id] = got.deck
+      intents[t.id] = got.intent
+      console.log(`${got.deck.slides.length} 页`)
     } catch (e) {
-      console.log(`失败：${String(e).slice(0, 120)}`)
+      console.log(`失败：${String(e).slice(0, 160)}`)
     }
   }
-  return decks
+  return { decks, intents }
 }
 
 /* ---------------------- overflow render pass (browser) ----------------- */
@@ -199,19 +244,35 @@ async function renderPass(page, decks) {
 }
 
 /* ------------------------------- report -------------------------------- */
+function fmt(v) {
+  return v === null || v === undefined ? '—' : v
+}
+
 function buildReport(meta, scored, summary, renderStats, baseline) {
   const L = []
-  L.push(`# 课件质量评测报告`, '', `- 模式：${meta.mode}${meta.model ? ` · 模型：${meta.model}` : ''}`, `- 时间：${meta.at}`, `- 课件数：${summary.decks}`, '')
+  const setNote = meta.briefs ? ' · 冻结 brief 集' : ''
+  const confirmNote = meta.confirmKey ? ' · 已确认 brief' : ''
+  L.push(`# 课件质量评测报告`, '', `- 模式：${meta.mode}${setNote}${confirmNote}${meta.model ? ` · 模型：${meta.model}` : ''}`, `- 时间：${meta.at}`, `- 课件数：${summary.decks}`, '')
+  L.push('决策指标看必讲命中、排除违规、用途不符，以及容量/结构这两道回归护栏。锚点率只作诊断，不作为优化目标。', '')
   L.push('## 总览', '', '| 指标 | 值 |', '|---|---|')
   const S = [
-    ['平均页数', summary.meanPages], ['结构问题总数', summary.structureIssueTotal],
-    ['容量违规总数', summary.capViolationTotal], ['具体性锚点率(均值)', summary.meanAnchorRate],
-    ['观点句率-代理(均值)', summary.meanSentenceBulletRate], ['版式多样性(均值)', summary.meanDistinctLayouts],
-    ['bullets 页占比(均值)', summary.meanBulletsShare], ['缺 imageQuery 总数', summary.missingQueryTotal],
-    ['重复 imageQuery 总数', summary.dupQueryTotal], ['讲稿覆盖率(均值)', summary.meanNoteCoverage],
-    ['不配平 ** 总数', summary.unbalancedBoldTotal], ['语言错配总数', summary.langMismatchTotal],
+    ['平均页数', summary.meanPages, 'meanPages'],
+    ['结构问题总数', summary.structureIssueTotal, 'structureIssueTotal'],
+    ['容量违规总数', summary.capViolationTotal, 'capViolationTotal'],
+    ['必讲命中率(均值)', fmt(summary.meanMustIncludeRate), 'meanMustIncludeRate'],
+    ['排除违规总数', summary.avoidViolationTotal, 'avoidViolationTotal'],
+    ['用途不符课件数', summary.purposeMismatchTotal, 'purposeMismatchTotal'],
+    ['观点句率-代理(均值)', summary.meanSentenceBulletRate, 'meanSentenceBulletRate'],
+    ['版式多样性(均值)', summary.meanDistinctLayouts, 'meanDistinctLayouts'],
+    ['bullets 页占比(均值)', summary.meanBulletsShare, 'meanBulletsShare'],
+    ['缺 imageQuery 总数', summary.missingQueryTotal, 'missingQueryTotal'],
+    ['重复 imageQuery 总数', summary.dupQueryTotal, 'dupQueryTotal'],
+    ['讲稿覆盖率(均值)', summary.meanNoteCoverage, 'meanNoteCoverage'],
+    ['不配平 ** 总数', summary.unbalancedBoldTotal, 'unbalancedBoldTotal'],
+    ['语言错配总数', summary.langMismatchTotal, 'langMismatchTotal'],
   ]
   for (const [k, v] of S) L.push(`| ${k} | ${v} |`)
+  L.push('', '## 诊断（不作为取舍）', '', '| 指标 | 值 |', '|---|---|', `| 锚点率(均值) | ${summary.meanAnchorRate} |`)
   if (renderStats) {
     const shrunk = Object.values(renderStats).reduce((a, r) => a + r.pagesShrunk, 0)
     const floor = Object.values(renderStats).reduce((a, r) => a + r.pagesAtFloor, 0)
@@ -220,21 +281,31 @@ function buildReport(meta, scored, summary, renderStats, baseline) {
   }
   if (baseline) {
     L.push('', '## 对比基线', '', '| 指标 | 基线 | 本次 | Δ |', '|---|---|---|---|')
-    for (const [k, v] of S) {
-      const key = { '平均页数': 'meanPages', '结构问题总数': 'structureIssueTotal', '容量违规总数': 'capViolationTotal', '具体性锚点率(均值)': 'meanAnchorRate', '观点句率-代理(均值)': 'meanSentenceBulletRate', '版式多样性(均值)': 'meanDistinctLayouts', 'bullets 页占比(均值)': 'meanBulletsShare', '缺 imageQuery 总数': 'missingQueryTotal', '重复 imageQuery 总数': 'dupQueryTotal', '讲稿覆盖率(均值)': 'meanNoteCoverage', '不配平 ** 总数': 'unbalancedBoldTotal', '语言错配总数': 'langMismatchTotal' }[k]
+    for (const [k, v, key] of S) {
       const b = baseline.summary?.[key]
-      if (b === undefined) continue
+      if (b === undefined || b === null || v === '—') continue
       const d = +(v - b).toFixed(2)
       L.push(`| ${k} | ${b} | ${v} | ${d > 0 ? '+' : ''}${d} |`)
     }
+    const bAnchor = baseline.summary?.meanAnchorRate
+    if (bAnchor !== undefined) {
+      const d = +(summary.meanAnchorRate - bAnchor).toFixed(2)
+      L.push(`| 锚点率(诊断) | ${bAnchor} | ${summary.meanAnchorRate} | ${d > 0 ? '+' : ''}${d} |`)
+    }
   }
-  L.push('', '## 逐课件', '', '| 课件 | 页数 | 结构 | 容量违规 | 锚点率 | 观点句率 | 版式数 | 讲稿覆盖 |' + (renderStats ? ' 需缩放 |' : ''), '|---|---|---|---|---|---|---|---|' + (renderStats ? '---|' : ''))
+  L.push('', '## 逐课件', '', '| 课件 | 页数 | 结构 | 容量 | 必讲命中 | 排除违规 | 用途 | 锚点(诊断) | 观点句率 | 讲稿 |' + (renderStats ? ' 需缩放 |' : ''), '|---|---|---|---|---|---|---|---|---|---|' + (renderStats ? '---|' : ''))
   for (const [id, r] of Object.entries(scored)) {
-    L.push(`| ${id} | ${r.pages} | ${r.structureIssues.length ? '⚠' + r.structureIssues.length : '✓'} | ${r.capViolationCount} | ${r.anchorRate} | ${r.sentenceBulletRate} | ${r.distinctLayouts} | ${r.noteCoverage} |` + (renderStats ? ` ${renderStats[id]?.pagesShrunk ?? '-'}/${r.pages} |` : ''))
+    const hit = r.mustIncludeRate === null || r.mustIncludeRate === undefined ? '—' : `${r.mustIncludeHits}/${r.mustIncludeTotal}`
+    const avoid = r.avoidViolations === null || r.avoidViolations === undefined ? '—' : r.avoidViolations
+    const purpose = r.purposeMismatch === null || r.purposeMismatch === undefined ? '—' : r.purposeMismatch ? '不符' : '✓'
+    L.push(`| ${id} | ${r.pages} | ${r.structureIssues.length ? '⚠' + r.structureIssues.length : '✓'} | ${r.capViolationCount} | ${hit} | ${avoid} | ${purpose} | ${r.anchorRate} | ${r.sentenceBulletRate} | ${r.noteCoverage} |` + (renderStats ? ` ${renderStats[id]?.pagesShrunk ?? '-'}/${r.pages} |` : ''))
   }
   const issues = Object.entries(scored).flatMap(([id, r]) => [
     ...r.structureIssues.map((x) => `- ${id}: ${x}`),
     ...r.capViolations.map((x) => `- ${id}: ${x}`),
+    ...(r.mustIncludeMisses ?? []).map((x) => `- ${id}: 必讲未中「${x}」`),
+    ...(r.avoidHits ?? []).map((x) => `- ${id}: 排除项被写进课件「${x}」`),
+    ...(r.purposeNotes ?? []).map((x) => `- ${id}: ${x}`),
   ])
   if (issues.length) L.push('', '## 违规明细', '', ...issues)
   return L.join('\n')
@@ -246,7 +317,53 @@ async function main() {
   if (MODE === 'mock') {
     // The good fixture is a deliberate 7-pager — score it against its own
     // target so the 8~14 default-range rule doesn't flag the fixture itself.
-    const scored = { good: scoreDeck(GOOD_DECK, { expectPages: 7 }), bad: scoreDeck(BAD_DECK) }
+    const bulletsOf = (n) => {
+      const line = '观'.repeat(n)
+      return {
+        title: '长度',
+        slides: [
+          { layout: 'cover', title: '长度' },
+          { layout: 'bullets', title: '要点页', bullets: [line, line, line], note: '这一页把判断句写完整，用来核对字数上限有没有把句子砍成标签。' },
+          { layout: 'end', title: '结束' },
+        ],
+      }
+    }
+    const teach = {
+      title: '课',
+      slides: [
+        { layout: 'cover', title: '课' },
+        { layout: 'section', title: '原理' },
+        { layout: 'bullets', title: '机制', bullets: ['叶绿体把光能转成化学能', '过程分两步发生', '氧气是副产品'], note: '先问学生看见了什么，再讲叶绿体在哪里工作，最后让他们复述副产品是什么。' },
+        { layout: 'end', title: '结束' },
+      ],
+    }
+    const report = {
+      title: '增长',
+      slides: [
+        { layout: 'cover', title: '增长' },
+        { layout: 'section', title: '什么是增长' },
+        { layout: 'bullets', title: '定义', bullets: ['增长是用户变多', '也可以是收入变多', '两者不要混为一谈'], note: '这一页只是把定义说清楚，结论放到后面再讲，先对齐词。' },
+        { layout: 'end', title: '结束' },
+      ],
+    }
+    const pitch = {
+      title: '方案',
+      slides: [
+        { layout: 'cover', title: '方案' },
+        { layout: 'bullets', title: '替换报表', bullets: ['自建报表维护成本高', 'SaaS 按月开通', '数据仍留在客户这边'], note: '先讲对方现在的麻烦，再讲方案本身，证据用他们自己的维护成本。' },
+        { layout: 'end', title: '结束' },
+      ],
+    }
+    const scored = {
+      good: scoreDeck(GOOD_DECK, { expectPages: 7, mustInclude: ['18%', '留存'], avoid: ['量子'] }),
+      bad: scoreDeck(BAD_DECK, { mustInclude: ['不存在的必讲点'], avoid: ['效率'] }),
+      longBullet: scoreDeck(bulletsOf(40)),
+      tooLongBullet: scoreDeck(bulletsOf(49)),
+      teach: scoreDeck(teach, { purpose: 'teach' }),
+      report: scoreDeck(report, { purpose: 'report' }),
+      persuade: scoreDeck(pitch, { purpose: 'persuade' }),
+      explain: scoreDeck(GOOD_DECK, { expectPages: 7, purpose: 'explain' }),
+    }
     let fail = 0
     for (const [name, check] of MOCK_EXPECT) {
       const okk = check(scored)
@@ -259,26 +376,51 @@ async function main() {
 
   const pw = await resolvePlaywright()
   const decks = {}
+  const intents = {}
   let renderStats = null
   await withServer(async (base) => {
     const browser = await pw.chromium.launch({ executablePath: chromiumPath(), args: ['--no-proxy-server'] })
     const page = await (await browser.newContext()).newPage()
-    Object.assign(decks, await collectDecks(page, base))
+    const got = await collectDecks(page, base)
+    Object.assign(decks, got.decks)
+    Object.assign(intents, got.intents)
     if (RENDER && Object.keys(decks).length) renderStats = await renderPass(page, decks)
     await browser.close()
   })
 
-  const expect = MODE === 'golden' ? Object.fromEntries(TOPICS.map((t) => [t.id, t.opts.slideCount])) : {}
-  const scored = Object.fromEntries(Object.entries(decks).map(([id, d]) => [id, scoreDeck(d, { expectPages: expect[id] })]))
+  const metaById = Object.fromEntries(SET.map((t) => [t.id, t]))
+  const scored = Object.fromEntries(Object.entries(decks).map(([id, d]) => {
+    const meta = metaById[id]
+    const key = meta?.key
+    const inferred = intents[id]
+    const useKey = !!(key && (key.mustInclude?.length || key.avoid?.length || key.purpose))
+    return [id, scoreDeck(d, {
+      expectPages: meta?.opts?.slideCount,
+      pageBand: useKey ? key.pageBand : undefined,
+      mustInclude: useKey ? key.mustInclude : inferred?.mustInclude,
+      avoid: useKey ? key.avoid : inferred?.avoid,
+      purpose: useKey ? key.purpose : inferred?.purpose,
+      briefSource: useKey ? (CONFIRM_KEY ? 'confirmed-key' : 'key') : inferred ? 'inferred' : undefined,
+    })]
+  }))
   const summary = summarize(scored)
   const baselinePath = val('--baseline')
   const baseline = baselinePath && existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, 'utf8')) : null
-  const meta = { mode: MODE, at, model: MODE === 'golden' ? (process.env.EVAL_LLM_MODEL || 'deepseek-chat') : undefined }
+  const meta = {
+    mode: MODE,
+    at,
+    briefs: USE_BRIEFS || undefined,
+    confirmKey: CONFIRM_KEY || undefined,
+    model: MODE === 'golden' ? (process.env.EVAL_LLM_MODEL || 'deepseek-chat') : undefined,
+  }
 
-  const dir = path.join(ROOT, 'scripts/eval/results', `${at.replace(/[:.]/g, '-')}-${MODE}`)
+  const dir = path.join(ROOT, 'scripts/eval/results', `${at.replace(/[:.]/g, '-')}-${MODE}${USE_BRIEFS ? '-briefs' : ''}`)
   mkdirSync(path.join(dir, 'decks'), { recursive: true })
-  for (const [id, d] of Object.entries(decks)) writeFileSync(path.join(dir, 'decks', `${id}.json`), JSON.stringify(d, null, 2))
-  writeFileSync(path.join(dir, 'scores.json'), JSON.stringify({ meta, summary, scored, renderStats }, null, 2))
+  for (const [id, d] of Object.entries(decks)) {
+    writeFileSync(path.join(dir, 'decks', `${id}.json`), JSON.stringify(d, null, 2))
+    if (intents[id]) writeFileSync(path.join(dir, 'decks', `${id}.intent.json`), JSON.stringify(intents[id], null, 2))
+  }
+  writeFileSync(path.join(dir, 'scores.json'), JSON.stringify({ meta, summary, scored, renderStats, intents }, null, 2))
   const report = buildReport(meta, scored, summary, renderStats, baseline)
   writeFileSync(path.join(dir, 'report.md'), report)
   console.log(report)

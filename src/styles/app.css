@@ -239,6 +239,40 @@ button { font-family: inherit; }
 .composer__material-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
 .composer__material-row .btn svg { width: 14px; height: 14px; }
 .composer__material-hint { margin: 6px 0 0; font-size: 12px; color: var(--text-dim); flex: 1; min-width: 200px; }
+.composer__brief {
+  width: 100%;
+  min-inline-size: 0;
+  box-sizing: border-box;
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0 10px 10px;
+}
+.composer__brief summary {
+  cursor: pointer;
+  padding: 10px 4px;
+  list-style: none;
+}
+.composer__brief summary::-webkit-details-marker { display: none; }
+.composer__brief summary::before {
+  content: '';
+  float: right;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-right: 2px solid var(--text-dim);
+  border-bottom: 2px solid var(--text-dim);
+  transform: rotate(45deg);
+}
+.composer__brief[open] summary::before { transform: rotate(225deg); margin-top: 10px; }
+.composer__brief-kicker { display: block; font-size: 13px; font-weight: 650; color: var(--text-strong); }
+.composer__brief-summary { display: block; margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--text-muted); }
+.composer__brief-row { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.composer__brief-row .btn { flex: none; }
+.composer__brief-hint { margin: 0; flex: 1; font-size: 12px; line-height: 1.45; color: var(--text-dim); }
+.composer__brief .intent-fields { margin-top: 0; grid-template-columns: 1fr 1fr; gap: 8px; }
+.composer__brief .input,
+.composer__brief .select { min-height: var(--tap); padding: 6px 10px; }
 .composer__input:focus {
   border-color: color-mix(in srgb, var(--brand) 60%, transparent);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 16%, transparent);

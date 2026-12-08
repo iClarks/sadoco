@@ -154,14 +154,19 @@ function detectPurpose(topic: string): PurposeRead {
   return { purpose: 'explain', confident: false }
 }
 
+/** A must-include clause often runs into the exclusion ("重点是甲，不要讲乙"). Cut before the exclusion. */
+function beforeExclusion(raw: string): string {
+  return raw.split(/(?:不要讲|不要包含|不要提到|别讲|别提|跳过|don't\s+(?:cover|mention)|avoid\b)/i)[0]
+}
+
 function extractMustInclude(topic: string): string[] {
   const out: string[] = []
   const zh = topic.match(
     /(?:重点(?:是|讲|放在)|一定要(?:讲|包含|覆盖)?|必须(?:讲清|讲|包含|覆盖|提到)|务必(?:讲|包含)|不要漏(?:掉)?)\s*[:：]?\s*([^。；;\n]+)/,
   )
-  if (zh?.[1]) out.push(...splitPoints(zh[1]))
+  if (zh?.[1]) out.push(...splitPoints(beforeExclusion(zh[1])))
   const en = topic.match(/(?:focus on|must (?:cover|include)|be sure to (?:cover|include)|don't forget(?: to cover)?)\s+([^.;\n]+)/i)
-  if (en?.[1]) out.push(...splitPoints(en[1]))
+  if (en?.[1]) out.push(...splitPoints(beforeExclusion(en[1])))
   return uniq(out)
 }
 
@@ -384,18 +389,23 @@ export function applyClarifications(
     const question = questions.find((q) => q.question === a.question)
     const gap = question?.gap
     const canned = new Set((question?.options ?? []).map((o) => o.trim()))
-    if (gap === 'audience') {
+    // A model-shaped question omits `gap` and used to file the first free
+    // answer as outcome (or as another must-include). Ignore it. Local
+    // questions always carry the gap they fill.
+    if (!gap) {
+      if (/谁|who is|whom|audience/i.test(a.question) && !next.audience) {
+        next.audience = clip(answer, CLIP_AUDIENCE)
+      } else {
+        continue
+      }
+    } else if (gap === 'audience') {
       // The chip is the audience. A typed note beside it is still a must-include.
       const picked = answer.split(/[；;]/).map((s) => s.trim()).filter((s) => canned.has(s))
       next.audience = clip(picked[0] || answer, CLIP_AUDIENCE)
     } else if (gap === 'purpose') {
       next.purpose = purposeFromAnswer(answer) ?? next.purpose
-    } else if (gap === 'focus' || !gap) {
-      if (!gap && /谁|who is|whom|audience/i.test(a.question) && !next.audience) {
-        next.audience = clip(answer, CLIP_AUDIENCE)
-      } else if (!next.outcome) {
-        next.outcome = clip(answer, CLIP_OUTCOME)
-      }
+    } else if (gap === 'focus') {
+      if (!next.outcome) next.outcome = clip(answer, CLIP_OUTCOME)
     }
     // Every question has a free-text field. Text that isn't a chip is a point
     // the user insisted on, whichever question they typed it under.
@@ -431,7 +441,7 @@ export function adoptModelIntent(local: DeckIntent, model: Partial<DeckIntent> |
 /** The structure card is what the user confirmed. Their edits replace the guess. */
 export function intentFromEditor(
   prev: DeckIntent | undefined,
-  fields: { purpose?: DeckPurpose; audience?: string; outcome?: string; mustInclude?: string[] },
+  fields: { purpose?: DeckPurpose; audience?: string; outcome?: string; mustInclude?: string[]; avoid?: string[] },
 ): DeckIntent {
   const base: DeckIntent = prev ?? {
     purpose: 'explain',
@@ -446,6 +456,7 @@ export function intentFromEditor(
     audience: fields.audience ? clip(fields.audience, CLIP_AUDIENCE) : undefined,
     outcome: fields.outcome ? clip(fields.outcome, CLIP_OUTCOME) : undefined,
     mustInclude: uniq(fields.mustInclude ?? []).slice(0, 8),
+    avoid: fields.avoid !== undefined ? uniq(fields.avoid).slice(0, 6) : base.avoid,
     gaps: [],
     specificity: 'high',
   }

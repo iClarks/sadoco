@@ -17,7 +17,8 @@ import {
 import { contextBlock, buildUserPrompt } from './prompt.ts'
 import { segmentUserPrompt, structureUserPrompt } from './planPrompt.ts'
 import { normalizeStructure } from './outline.ts'
-import { slideIssues } from '../lib/quality.ts'
+import { deckIssues, slideIssues } from '../lib/quality.ts'
+import { DECK_SCHEMA_GUIDE } from './prompt.ts'
 import type { Outline } from '../types.ts'
 
 const lesson = '用一节课给初二学生讲光合作用，重点是实验步骤和对照实验'
@@ -164,11 +165,26 @@ describe('answers become fields, not a note the model can ignore', () => {
       audience: '高一学生',
       outcome: '能独立写出对照实验',
       mustInclude: ['实验步骤'],
+      avoid: ['卡尔文循环'],
     })
     assert.equal(edited.audience, '高一学生')
     assert.deepEqual(edited.mustInclude, ['实验步骤'])
+    assert.deepEqual(edited.avoid, ['卡尔文循环'])
     assert.equal(edited.specificity, 'high')
     assert.deepEqual(edited.gaps, [])
+  })
+
+  it('ignores a model-shaped question that has no gap tag', () => {
+    const intent = inferIntent('机器学习')
+    const next = applyClarifications(
+      intent,
+      [{ question: '你希望课件更偏哪一类？', answer: '教会一件事，带练习；梯度下降一定要讲' }],
+      [{ question: '你希望课件更偏哪一类？', options: ['甲', '乙', '丙'] }],
+    )
+    assert.equal(next.purpose, intent.purpose)
+    assert.equal(next.outcome, undefined)
+    assert.deepEqual(next.mustInclude, intent.mustInclude)
+    assert.equal(next.audience, undefined)
   })
 })
 
@@ -268,32 +284,91 @@ describe('generic structures are replaced', () => {
 })
 
 describe('later checks do not demand a fake number', () => {
-  it('accepts a must-include fact as the anchor', () => {
-    const intent = inferIntent(lesson)
-    const issues = slideIssues(
-      {
-        layout: 'timeline',
-        title: '实验步骤',
-        steps: [
-          { label: '遮光', text: '实验步骤从遮光开始' },
-          { label: '对照', text: '对照实验同时做' },
-          { label: '观察', text: '看叶片颜色' },
-        ],
-        note: '先让学生说出他们准备怎么遮光，再带他们做对照实验，最后问谁的叶子变了。',
-      },
-      intent,
-    )
-    assert.equal(issues.some((x) => x.includes('具体锚点')), false)
-  })
-
-  it('still flags a slide that says nothing', () => {
+  it('does not demand a numeral the user never supplied', () => {
     const issues = slideIssues({
       layout: 'bullets',
       title: '光合作用的意义',
       bullets: ['光合作用非常重要', '它提升了效率', '我们要加强认识'],
       note: '这一页介绍光合作用的重要性，强调它很重要，提醒听众认真听。',
     })
-    assert.ok(issues.some((x) => x.includes('具体锚点')))
+    assert.equal(issues.some((x) => x.includes('具体锚点') || x.includes('数字')), false)
+  })
+
+  it('accepts a full judgment sentence inside the new bullet cap', () => {
+    const sentence = '短视频把用户平均注意力压进了八秒，页面必须从这一秒写起，不能再砍成标签'
+    assert.ok(sentence.length <= 48)
+    assert.ok(sentence.length > 28)
+    const issues = slideIssues({
+      layout: 'bullets',
+      title: '注意力',
+      bullets: [sentence, '封面三秒内必须出现主语', '一条只讲一个判断'],
+      note: '先念出那句八秒的判断，再问听众自己的封面是不是也在抢这三秒。',
+    })
+    assert.equal(issues.some((x) => x.includes('字上限')), false)
+  })
+
+  it('flags a deck that dropped a must-include, even when the cover mentions it', () => {
+    const intent = inferIntent(lesson)
+    const found = deckIssues({
+      id: 't',
+      title: '光合作用',
+      prompt: '光合作用',
+      theme: 'forest',
+      createdAt: 0,
+      updatedAt: 0,
+      slides: [
+        { layout: 'cover', title: '实验步骤与对照实验' },
+        {
+          layout: 'bullets',
+          title: '光合作用的意义',
+          bullets: ['光合作用非常重要', '它提升了效率', '我们要加强认识'],
+          note: '这一页介绍光合作用的重要性，强调它很重要，提醒听众认真听。',
+        },
+        { layout: 'end', title: '谢谢' },
+      ],
+      intent,
+    })
+    const blob = found.flatMap((f) => f.issues).join('\n')
+    assert.match(blob, /实验步骤/)
+    assert.match(blob, /对照实验/)
+    assert.equal(/具体锚点/.test(blob), false)
+  })
+
+  it('does not flag a must-include that already sits in the body', () => {
+    const intent = inferIntent(lesson)
+    const found = deckIssues({
+      id: 't',
+      title: '光合作用',
+      prompt: '光合作用',
+      theme: 'forest',
+      createdAt: 0,
+      updatedAt: 0,
+      slides: [
+        { layout: 'cover', title: '光合作用' },
+        {
+          layout: 'timeline',
+          title: '实验步骤',
+          steps: [
+            { label: '遮光', text: '实验步骤从遮光开始' },
+            { label: '对照', text: '对照实验同时做' },
+            { label: '观察', text: '看叶片颜色' },
+          ],
+          note: '先让学生说出他们准备怎么遮光，再带他们做对照实验，最后问谁的叶子变了。',
+        },
+        { layout: 'end', title: '谢谢' },
+      ],
+      intent,
+    })
+    const blob = found.flatMap((f) => f.issues).join('\n')
+    assert.equal(/必讲点/.test(blob), false)
+  })
+})
+
+describe('the schema guide stopped fighting the brief', () => {
+  it('does not ask for a memory-page quota, and lets a judgment sentence fit', () => {
+    assert.equal(DECK_SCHEMA_GUIDE.includes('记忆点'), false)
+    assert.match(DECK_SCHEMA_GUIDE, /每条 ≤ 48 字/)
+    assert.match(DECK_SCHEMA_GUIDE, /不要为了凑锚点发明用户没给的数/)
   })
 })
 

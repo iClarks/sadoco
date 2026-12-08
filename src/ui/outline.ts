@@ -8,6 +8,7 @@ import { escapeHtml } from '../lib/markdown'
 import { liveTitles, renderLive } from '../lib/live'
 import { saveDraft } from '../lib/draft'
 import { t } from '../i18n'
+import { bumpEditCounter } from '../lib/editCounters'
 import {
   LAYOUTS,
   type GenerateOptions,
@@ -324,6 +325,11 @@ export function startPageOutline(
         toast(t('outline.keepOnePage'))
         return
       }
+      if (outlineRowsChanged(slides, collected)) {
+        bumpEditCounter('partBriefsEdited')
+        // Prefetch was built from the slides on screen, not the edit.
+        if (prefetch) bumpEditCounter('prefetchDiscarded')
+      }
       results[i] = collected
       persist()
       if (last) showOverview()
@@ -636,6 +642,11 @@ function collectRows(body: HTMLElement): OutlineSlide[] {
     if (ttl || brief || layout === 'cover' || layout === 'end') slides.push({ layout, title: ttl, brief })
   })
   return slides
+}
+
+function outlineRowsChanged(before: OutlineSlide[], after: OutlineSlide[]): boolean {
+  const sig = (rows: OutlineSlide[]) => rows.map((s) => `${s.layout}\u0001${s.title}\u0001${s.brief ?? ''}`).join('\n')
+  return sig(before) !== sig(after)
 }
 
 function collectOutline(body: HTMLElement, topic: string): Outline {

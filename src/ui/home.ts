@@ -7,12 +7,13 @@ import { escapeHtml } from '../lib/markdown'
 import { startGuidedGeneration } from './guided'
 import { startPageOutline } from './outline'
 import { quickGenerateAndPlay } from './generating'
+import { inferIntent, intentFromEditor } from '../llm/intent'
 import { loadDraft, clearDraft } from '../lib/draft'
 import { durationOptions, slidesForMinutes } from '../lib/duration'
 import { getLang, t } from '../i18n'
 import { DECKS_CHANGED } from '../account/session'
 import { toast } from '../lib/toast'
-import type { GenerateOptions, ThemeName } from '../types'
+import type { DeckIntent, DeckPurpose, GenerateOptions, ThemeName } from '../types'
 
 /** Minimal Web Speech API surface (not in lib.dom; prefixed on Chrome/Safari). */
 interface SpeechRecLike {
@@ -92,6 +93,14 @@ const THEME_OPTIONS: Array<{ value: '' | ThemeName; key: string }> = [
   { value: 'rose', key: 'home.theme.rose' },
 ]
 
+const PURPOSE_OPTIONS: Array<{ value: DeckPurpose; key: string }> = [
+  { value: 'teach', key: 'purpose.teach' },
+  { value: 'explain', key: 'purpose.explain' },
+  { value: 'persuade', key: 'purpose.persuade' },
+  { value: 'report', key: 'purpose.report' },
+  { value: 'story', key: 'purpose.story' },
+]
+
 const TONE_OPTIONS: Array<{ value: string; key: string }> = [
   { value: '', key: 'tone.auto' },
   { value: '专业严谨', key: 'tone.pro' },
@@ -127,6 +136,32 @@ export function renderHome(view: HTMLElement): () => void {
           <button class="btn btn--ghost btn--sm" data-material-file>${icons.upload} ${t('home.materialUpload')}</button>
           <input type="file" data-material-input accept=".txt,.md,.markdown,.pdf,.docx" hidden>
           <p class="composer__material-hint">${t('home.materialHint')}</p>
+        </div>
+      </details>
+      <details class="composer__brief" data-brief-details>
+        <summary>
+          <span class="composer__brief-kicker">${t('home.briefLegend')}</span>
+          <span class="composer__brief-summary" data-brief-summary></span>
+        </summary>
+        <div class="composer__brief-row">
+          <p class="composer__brief-hint">${t('home.briefHint')}</p>
+          <button type="button" class="btn btn--ghost btn--sm" data-brief-reset>${t('home.briefReset')}</button>
+        </div>
+        <div class="intent-fields composer__brief-fields">
+          <label for="brief-purpose"><span>${t('struct.purposeLabel')}</span>
+            <select class="select" id="brief-purpose" data-brief-purpose>
+              ${PURPOSE_OPTIONS.map((o) => `<option value="${o.value}">${escapeHtml(t(o.key))}</option>`).join('')}
+            </select>
+          </label>
+          <label for="brief-audience"><span>${t('struct.audienceLabel')}</span>
+            <input class="input" id="brief-audience" data-brief-audience autocomplete="off" placeholder="${escapeHtml(t('struct.audiencePh'))}">
+          </label>
+          <label for="brief-must"><span>${t('struct.mustLabel')}</span>
+            <input class="input" id="brief-must" data-brief-must autocomplete="off" placeholder="${escapeHtml(t('struct.mustPh'))}">
+          </label>
+          <label for="brief-avoid"><span>${t('home.avoidLabel')}</span>
+            <input class="input" id="brief-avoid" data-brief-avoid autocomplete="off" placeholder="${escapeHtml(t('home.avoidPh'))}">
+          </label>
         </div>
       </details>
       <div class="composer__controls">
@@ -173,6 +208,89 @@ export function renderHome(view: HTMLElement): () => void {
   const themeEl = view.querySelector<HTMLSelectElement>('[data-theme]')!
   const durationEl = view.querySelector<HTMLSelectElement>('[data-duration]')!
   const toneEl = view.querySelector<HTMLSelectElement>('[data-tone]')!
+  const briefDetails = view.querySelector<HTMLDetailsElement>('[data-brief-details]')!
+  const briefSummaryEl = view.querySelector<HTMLElement>('[data-brief-summary]')!
+  const briefPurposeEl = view.querySelector<HTMLSelectElement>('[data-brief-purpose]')!
+  const briefAudienceEl = view.querySelector<HTMLInputElement>('[data-brief-audience]')!
+  const briefMustEl = view.querySelector<HTMLInputElement>('[data-brief-must]')!
+  const briefAvoidEl = view.querySelector<HTMLInputElement>('[data-brief-avoid]')!
+  // Wide screens show the fields. A phone shows the one-line guess so the
+  // primary button stays above the tab bar; opening the row edits the fields.
+  const briefWide = window.matchMedia('(min-width: 640px)')
+  const placeBrief = () => {
+    if (!briefDirty) briefDetails.open = briefWide.matches
+  }
+  briefWide.addEventListener('change', placeBrief)
+  // Dirty means "don't overwrite the fields while the user is editing them".
+  // A value that still matches inferIntent is not locked, so one-click quick
+  // and step-by-step keep today's behavior when the guess is ignored.
+  let briefDirty = false
+
+  const listSep = () => (getLang() === 'en' ? ', ' : '、')
+  const splitList = (raw: string): string[] =>
+    raw
+      .split(/[、,，;；]/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+
+  const purposeName = (purpose: string) => {
+    const key = PURPOSE_OPTIONS.find((o) => o.value === purpose)?.key ?? 'purpose.explain'
+    return t(key)
+  }
+
+  const writeSummary = () => {
+    const purpose = purposeName(briefPurposeEl.value)
+    const who = briefAudienceEl.value.trim() || t('home.briefNoAudience')
+    const must = splitList(briefMustEl.value).join(listSep()) || t('home.briefNoMust')
+    const avoid = splitList(briefAvoidEl.value)
+    const tail = avoid.length ? `${t('home.avoidLabel')} ${avoid.join(listSep())}` : ''
+    briefSummaryEl.textContent = [purpose, who, must, tail].filter(Boolean).join(' · ')
+  }
+
+  const paintBrief = (intent: DeckIntent) => {
+    briefPurposeEl.value = intent.purpose
+    briefAudienceEl.value = intent.audience ?? ''
+    briefMustEl.value = intent.mustInclude.join(listSep())
+    briefAvoidEl.value = intent.avoid.join(listSep())
+    writeSummary()
+  }
+
+  const guessedIntent = (): DeckIntent | undefined => {
+    const topic = topicEl.value.trim()
+    if (!topic) return undefined
+    const minutes = durationEl.value ? Number(durationEl.value) : undefined
+    return inferIntent(topic, {
+      material: materialEl.value.trim() || undefined,
+      durationMinutes: minutes,
+    })
+  }
+
+  const syncBriefFromTopic = () => {
+    if (briefDirty) return
+    paintBrief(
+      guessedIntent() ?? { purpose: 'explain', mustInclude: [], avoid: [], specificity: 'low', gaps: [] },
+    )
+  }
+
+  const briefDiverges = (): boolean => {
+    const guessed = guessedIntent()
+    const sep = '\u0001'
+    const current = {
+      purpose: briefPurposeEl.value,
+      audience: briefAudienceEl.value.trim(),
+      must: splitList(briefMustEl.value).join(sep),
+      avoid: splitList(briefAvoidEl.value).join(sep),
+    }
+    if (!guessed) {
+      return current.purpose !== 'explain' || !!current.audience || !!current.must || !!current.avoid
+    }
+    return (
+      current.purpose !== guessed.purpose ||
+      current.audience !== (guessed.audience ?? '') ||
+      current.must !== guessed.mustInclude.join(sep) ||
+      current.avoid !== guessed.avoid.join(sep)
+    )
+  }
 
   // Unfinished outline-wizard draft → offer to resume where the user left off.
   const draft = loadDraft()
@@ -203,14 +321,42 @@ export function renderHome(view: HTMLElement): () => void {
 
   const collectOptions = (): GenerateOptions => {
     const minutes = durationEl.value ? Number(durationEl.value) : undefined
-    return {
+    const base: GenerateOptions = {
       theme: (themeEl.value || undefined) as ThemeName | undefined,
       durationMinutes: minutes,
       slideCount: minutes ? slidesForMinutes(minutes) : undefined,
       tone: toneEl.value || undefined,
       material: materialEl.value.trim() || undefined,
     }
+    if (!briefDiverges()) return base
+    return {
+      ...base,
+      audience: briefAudienceEl.value.trim() || undefined,
+      intent: intentFromEditor(guessedIntent(), {
+        purpose: briefPurposeEl.value as DeckPurpose,
+        audience: briefAudienceEl.value.trim(),
+        mustInclude: splitList(briefMustEl.value),
+        avoid: splitList(briefAvoidEl.value),
+      }),
+    }
   }
+
+  topicEl.addEventListener('input', syncBriefFromTopic)
+  materialEl.addEventListener('input', syncBriefFromTopic)
+  for (const el of [briefPurposeEl, briefAudienceEl, briefMustEl, briefAvoidEl]) {
+    const mark = () => {
+      briefDirty = true
+      writeSummary()
+    }
+    el.addEventListener('input', mark)
+    el.addEventListener('change', mark)
+  }
+  placeBrief()
+  view.querySelector('[data-brief-reset]')!.addEventListener('click', () => {
+    briefDirty = false
+    syncBriefFromTopic()
+  })
+  syncBriefFromTopic()
 
   const submit = () => startGuidedGeneration(topicEl.value, collectOptions())
   const quick = () => quickGenerateAndPlay(topicEl.value, collectOptions())
@@ -233,6 +379,8 @@ export function renderHome(view: HTMLElement): () => void {
     const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-example]')
     if (!chip) return
     topicEl.value = chip.dataset.example ?? ''
+    briefDirty = false
+    syncBriefFromTopic()
     topicEl.focus()
   })
   view.querySelector('[data-shuffle]')!.addEventListener('click', renderChips)
@@ -261,6 +409,7 @@ export function renderHome(view: HTMLElement): () => void {
         if (!heard) return
         const cur = topicEl.value.trim()
         topicEl.value = cur ? `${cur} ${heard}` : heard
+        syncBriefFromTopic()
       }
       r.onend = () => {
         rec = null
@@ -300,6 +449,7 @@ export function renderHome(view: HTMLElement): () => void {
         const cur = materialEl.value.trim()
         const merged = cur ? `${cur}\n\n${text}` : text
         materialEl.value = merged.slice(0, 8000)
+        syncBriefFromTopic()
         if (merged.length > 8000) toast(t('home.materialTruncated'))
         else toast(t('home.materialParsed').replace('{n}', String(text.length)))
         materialEl.focus()
@@ -328,6 +478,7 @@ export function renderHome(view: HTMLElement): () => void {
           const target = materialBox.open ? materialEl : topicEl
           const cur = target.value.trim()
           target.value = cur ? `${cur}${target === materialEl ? '\n' : ' '}${got}` : got
+          syncBriefFromTopic()
           target.focus()
         })
         .catch(() => toast(t('home.pasteFailed'))) // permission denied / insecure context
@@ -377,6 +528,7 @@ export function renderHome(view: HTMLElement): () => void {
 
   return () => {
     window.removeEventListener(DECKS_CHANGED, onDecks)
+    briefWide.removeEventListener('change', placeBrief)
     rec?.stop()
     thumbCleanups.forEach((fn) => fn())
   }

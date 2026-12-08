@@ -1,7 +1,8 @@
 // Mechanical per-slide quality checks — the in-product half of the refine
 // pass. Finding defects is free and deterministic (no LLM): capacity
-// overruns, missing concrete anchors, label-like bullets, missing notes.
-// Only flagged pages then go to regenerateSlide with a targeted critique.
+// overruns, label-like bullets, missing notes, and must-include points that
+// never landed in a body page. A page is not defective just because it has
+// no numeral. Only flagged pages then go to regenerateSlide.
 //
 // Keep the limits in sync with llm/prompt.ts §8 (单页容量·务必防溢出) and
 // scripts/eval/score.mjs — three views of the same contract.
@@ -11,9 +12,9 @@ import type { Deck, DeckIntent, Slide, SlideLayout } from '../types'
 const LIMITS = {
   title: 20,
   subtitle: 30,
-  bullets: { count: 5, len: 28, min: 3 },
-  twoCol: { count: 4, len: 18, min: 2 },
-  comparison: { cards: 3, points: 4, len: 16 },
+  bullets: { count: 5, len: 48, min: 3 },
+  twoCol: { count: 4, len: 32, min: 2 },
+  comparison: { cards: 3, points: 4, len: 28 },
   timeline: { steps: 5, len: 24 },
   imageText: 110,
   code: { lines: 14, cols: 60 },
@@ -27,10 +28,6 @@ const CONTENT_LAYOUTS: ReadonlySet<SlideLayout> = new Set([
 
 const strip = (s: unknown): string => String(s ?? '').replace(/\*\*/g, '').trim()
 const len = (s: unknown): number => strip(s).length
-
-/** A concrete anchor per DECK_SCHEMA_GUIDE §5: number / percent / year / money. */
-const hasNumberAnchor = (text: string): boolean =>
-  /\d|[０-９]|[一二两三四五六七八九十百千万亿]+(?:%|倍|万|亿|年|天|小时|分钟|步|个月)/.test(text)
 
 function bulletTexts(s: Slide): string[] {
   return (s.bullets ?? []).map((b) => strip(b))
@@ -55,14 +52,25 @@ export interface SlideIssues {
   issues: string[]
 }
 
-/** A must-include point already on the slide is an anchor. Don't demand a made-up number. */
-function coveredByIntent(text: string, intent?: DeckIntent): boolean {
-  if (!intent) return false
-  return intent.mustInclude.some((item) => item.length >= 2 && text.includes(item))
+const BODY_LAYOUTS: ReadonlySet<SlideLayout> = new Set([
+  ...CONTENT_LAYOUTS,
+  'quote',
+] as SlideLayout[])
+
+/** Non-cover body copy. A point that exists only on the cover does not count. */
+function bodyBlob(deck: Deck): string {
+  return deck.slides
+    .filter((s) => BODY_LAYOUTS.has(s.layout))
+    .map(slideText)
+    .join('\n')
 }
 
-/** Check one slide; returns actionable critiques (empty = clean). */
-export function slideIssues(s: Slide, intent?: DeckIntent): string[] {
+/**
+ * Check one slide. Capacity, label-like bullets, and notes only.
+ * A missing number is not a defect — the user may not have supplied one.
+ * Dropped must-include points are reported by deckIssues.
+ */
+export function slideIssues(s: Slide, _intent?: DeckIntent): string[] {
   const out: string[] = []
   if (s.title && len(s.title) > LIMITS.title) out.push(`标题 ${len(s.title)} 字，超过 ${LIMITS.title} 字上限，请压缩且不丢关键信息`)
   if (s.subtitle && len(s.subtitle) > LIMITS.subtitle) out.push(`副标题 ${len(s.subtitle)} 字，超过 ${LIMITS.subtitle} 字上限`)
@@ -118,12 +126,6 @@ export function slideIssues(s: Slide, intent?: DeckIntent): string[] {
     }
   }
 
-  // Concreteness (§5). Quote pages are exempt. A must-include fact the user
-  // asked for also counts — refine must not invent a statistic to "fix" it.
-  const text = slideText(s)
-  if (CONTENT_LAYOUTS.has(s.layout) && !hasNumberAnchor(text) && !coveredByIntent(text, intent)) {
-    out.push('本页缺少具体锚点（数字/年份/百分比，或用户必讲点里的事实）——优先补用户已经给出的事实；没有可靠数字时用一个可照做的例子，绝不编造统计')
-  }
   // Speaker note (§6) on content pages.
   if (CONTENT_LAYOUTS.has(s.layout) && strip(s.note).length < 20) {
     out.push('讲者备注缺失或过短——补 2~3 句可直接念出来的口语句子，展开本页核心观点')
@@ -131,13 +133,37 @@ export function slideIssues(s: Slide, intent?: DeckIntent): string[] {
   return out
 }
 
-/** Scan the whole deck; only pages with issues are returned. */
+/**
+ * Scan the whole deck. Per-slide checks cover capacity, label-like bullets,
+ * and notes. A must-include string missing from every body page (cover does
+ * not count) is attached once, to the first body page, so refine rewrites
+ * the user's fact instead of asking for a number they never gave.
+ */
 export function deckIssues(deck: Deck): SlideIssues[] {
+  const byIndex = new Map<number, string[]>()
+  const take = (index: number, issues: string[]) => {
+    if (!issues.length) return
+    const cur = byIndex.get(index) ?? []
+    cur.push(...issues)
+    byIndex.set(index, cur)
+  }
+  deck.slides.forEach((s, i) => take(i, slideIssues(s, deck.intent)))
+
+  const missing = (deck.intent?.mustInclude ?? []).filter((item) => item.length >= 2 && !bodyBlob(deck).includes(item))
+  if (missing.length) {
+    const host = deck.slides.findIndex((s) => BODY_LAYOUTS.has(s.layout))
+    if (host >= 0) {
+      take(host, [
+        `用户必讲点没有出现在正文里：${missing.join('、')}。把这些原话写进正文，不要换成别的例子，也不要编造用户没给的数字`,
+      ])
+    }
+  }
+
   const out: SlideIssues[] = []
-  deck.slides.forEach((s, i) => {
-    const issues = slideIssues(s, deck.intent)
-    if (issues.length) out.push({ index: i, title: strip(s.title || s.value || s.text || `第 ${i + 1} 页`), issues })
-  })
+  for (const [index, issues] of byIndex) {
+    const s = deck.slides[index]
+    out.push({ index, title: strip(s.title || s.value || s.text || `第 ${index + 1} 页`), issues })
+  }
   return out
 }
 

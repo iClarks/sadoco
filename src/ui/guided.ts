@@ -1,4 +1,3 @@
-import { generateClarifyingQuestions } from '../llm/clarify'
 import { applyClarifications, prepareOptions, questionsForIntent, shouldAsk } from '../llm/intent'
 import {
   loadSettings,
@@ -18,19 +17,11 @@ import { escapeHtml } from '../lib/markdown'
 import { t } from '../i18n'
 import type { ClarifyQuestion, Clarification, GenerateOptions } from '../types'
 
-interface Prefetch {
-  promise: Promise<ClarifyQuestion[]>
-  controller: AbortController
-  provider: Provider
-  resolved?: ClarifyQuestion[]
-  rejected?: unknown
-}
-
 /**
  * Entry point from Home. Flow:
  *   1) confirm which model will generate the deck (pick the model up front)
- *   2) 1–2 quick clarifying questions — prefetched during step 1 so they show
- *      instantly (with generic defaults as an immediate fallback)
+ *   2) 1–2 local gap questions when the brief is still thin — deterministic,
+ *      so the answer is filed into the gap it names
  *   3) hand off to the outline step
  */
 export function startGuidedGeneration(topic: string, opts: GenerateOptions): void {
@@ -53,35 +44,13 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
   el.innerHTML = `<div class="clarify card"><div data-body></div></div>`
   document.body.appendChild(el)
   const body = el.querySelector<HTMLElement>('[data-body]')!
-  let removed = false
   const close = () => {
-    removed = true
-    prefetch?.controller.abort()
     el.remove()
-  }
-
-  let prefetch: Prefetch | null = null
-  let touched = false
-  // Which step is on screen — so a late question-upgrade can't clobber the
-  // model step after the user goes back.
-  let step: 'model' | 'questions' = 'model'
-
-  const startPrefetch = (s: LlmSettings) => {
-    prefetch?.controller.abort()
-    const controller = new AbortController()
-    const pf: Prefetch = {
-      controller,
-      provider: s.provider,
-      promise: generateClarifyingQuestions(trimmed, opts, s, controller.signal),
-    }
-    pf.promise.then((q) => (pf.resolved = q)).catch((e) => (pf.rejected = e))
-    prefetch = pf
   }
 
   /* ----------------------------- step 1: model ----------------------------- */
 
   const showModel = () => {
-    step = 'model'
     const draft = loadSettings()
     // Default to a provider that's actually usable (own key, or the system
     // DeepSeek fallback). Keep the saved one if it works; otherwise switch.
@@ -89,8 +58,6 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
       const other: Provider = draft.provider === 'anthropic' ? 'openai' : 'anthropic'
       if (usable(draft, other)) draft.provider = other
     }
-    // A specific topic has nothing to ask; don't spend a call on questions.
-    if (opts.intent && shouldAsk(opts.intent)) startPrefetch(draft)
 
     body.innerHTML = `
       <div class="clarify__head">
@@ -221,10 +188,6 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
         return
       }
       saveSettings(draft)
-      // If the provider changed vs. what we prefetched with, redo the prefetch.
-      if (opts.intent && shouldAsk(opts.intent) && (!prefetch || prefetch.provider !== draft.provider)) {
-        startPrefetch(draft)
-      }
       goQuestions()
     })
 
@@ -240,34 +203,15 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
       startStructure(trimmed, opts)
       return
     }
-    const local = questionsForIntent(trimmed, opts.intent)
-    const pf = prefetch
-    if (pf?.resolved) {
-      showQuestions(pf.resolved.length ? pf.resolved : local, false)
-      return
-    }
-    // Show the gap questions immediately, then upgrade to the model's wording
-    // if it returns a tighter set (unless the user already touched a chip).
-    touched = false
-    showQuestions(local, true)
-    pf?.promise
-      .then((q) => {
-        if (removed || touched || step !== 'questions' || !q.length) return
-        showQuestions(q, false)
-      })
-      .catch(() => {
-        /* keep the gap questions — they already name the missing piece */
-      })
+    showQuestions(questionsForIntent(trimmed, opts.intent))
   }
 
-  const showQuestions = (questions: ClarifyQuestion[], provisional: boolean) => {
-    step = 'questions'
+  const showQuestions = (questions: ClarifyQuestion[]) => {
     body.innerHTML = `
       <div class="clarify__head">
         <h2>${t('guided.qTitle')}</h2>
         <p>${t('guided.qSub')}</p>
       </div>
-      ${provisional ? `<div class="clarify__loading">${t('guided.qOptimizing')}</div>` : ''}
       <div class="clarify__list">
         ${questions.map(renderQuestion).join('')}
       </div>
@@ -280,15 +224,11 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
         </div>
       </div>`
 
-    // Any interaction locks the current questions in (no live swap after this).
     const list = body.querySelector<HTMLElement>('.clarify__list')!
-    const markTouched = () => (touched = true)
     list.addEventListener('click', (e) => {
       const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-opt]')
       if (chip) chip.classList.toggle('active')
-      markTouched()
     })
-    list.addEventListener('input', markTouched)
 
     body.querySelector('[data-back]')!.addEventListener('click', showModel)
     body.querySelector('[data-cancel]')!.addEventListener('click', close)
@@ -309,7 +249,6 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
   // configured anything is the flow's biggest first-step drop-off. The
   // questions screen's ← back button still reaches the model step.
   if (systemKeyApplies(initial) && !initial[initial.provider].apiKey.trim()) {
-    if (opts.intent && shouldAsk(opts.intent)) startPrefetch(initial)
     goQuestions()
   } else {
     showModel()

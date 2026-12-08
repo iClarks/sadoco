@@ -48,29 +48,60 @@ function grams(text: string): Set<string> {
   return out
 }
 
+export interface SlicePins {
+  /** User must-include strings. A block that contains one is kept before lexical fill. */
+  mustInclude?: readonly string[]
+}
+
+const hasDigit = (text: string): boolean => /\d|[０-９]/.test(text)
+
+function hitsMust(text: string, must: readonly string[]): boolean {
+  return must.some((item) => item.length >= 2 && text.includes(item))
+}
+
 /**
  * Pick the blocks of `material` most relevant to `query` (a part's outline
- * text), within `budget` chars, preserving original order. Falls back to the
- * leading slice when nothing matches (better some material than none).
+ * text), within `budget` chars, preserving original order.
+ *
+ * Digit-bearing blocks and blocks that contain a must-include string are
+ * pinned first. Lexical overlap fills whatever budget remains. A figure that
+ * shares no words with the section title still reaches the prose call.
+ * Falls back to the leading slice when nothing is pinned and nothing matches.
  */
-export function sliceMaterial(material: string, query: string, budget: number = SLICE_BUDGET): string {
+export function sliceMaterial(
+  material: string,
+  query: string,
+  budget: number = SLICE_BUDGET,
+  pins?: SlicePins,
+): string {
   const mat = material.trim()
   if (mat.length <= budget) return mat
+  const must = (pins?.mustInclude ?? []).filter((item) => item.length >= 2)
   const q = grams(query)
   const scored = blocks(mat).map((text, order) => {
     let score = 0
     const g = grams(text)
     for (const x of q) if (g.has(x)) score++
-    return { text, order, score }
+    return { text, order, score, pin: hasDigit(text) || hitsMust(text, must) }
   })
   const picked: typeof scored = []
   let used = 0
-  for (const b of [...scored].sort((a, z) => z.score - a.score || a.order - z.order)) {
-    if (b.score <= 0) break
-    if (used + b.text.length > budget) continue
-    picked.push(b)
-    used += b.text.length
+  const take = (list: typeof scored) => {
+    for (const b of list) {
+      if (picked.includes(b)) continue
+      // '\n\n' between kept blocks counts toward the budget.
+      const extra = (picked.length ? 2 : 0) + b.text.length
+      if (used + extra > budget) continue
+      picked.push(b)
+      used += extra
+    }
   }
+  take(scored.filter((b) => b.pin).sort((a, z) => a.order - z.order))
+  take(
+    scored
+      .filter((b) => !b.pin && b.score > 0)
+      .sort((a, z) => z.score - a.score || a.order - z.order),
+  )
   if (!picked.length) return mat.slice(0, budget)
   return picked
     .sort((a, z) => a.order - z.order)

@@ -8,6 +8,7 @@ import { navigate } from '../router'
 import { icons } from '../lib/icons'
 import { t } from '../i18n'
 import { toast } from '../lib/toast'
+import { bumpEditCounter } from '../lib/editCounters'
 import { downloadStandalone } from '../export/standalone'
 import { openPresenter, type PresenterHandle } from '../player/presenter'
 import { startNarration, type NarratorHandle } from '../player/narrate'
@@ -597,12 +598,14 @@ export function renderViewer(view: HTMLElement, id: string, shareData?: string):
       if (persistable) {
         rewriteBtn.hidden = false
         rewriteBtn.addEventListener('click', () => {
+          bumpEditCounter('rewriteClicks')
           openRewritePanel(viewerEl, deck, curNum - 1, { apply: applyRewrite })
         })
         // Whole-deck refine pass: mechanical checks pick the pages, the model
         // fixes only those — same in-place apply as the single-page rewrite.
         refineBtn.hidden = false
         refineBtn.addEventListener('click', () => {
+          bumpEditCounter('refineClicks')
           openRefinePanel(viewerEl, deck, { apply: applyRewrite })
         })
         // Whole-deck conversational edit: one instruction → visible per-page

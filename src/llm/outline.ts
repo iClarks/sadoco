@@ -38,7 +38,10 @@ const THEME_SET = new Set<string>(THEMES)
 function sliceOptsFor(opts: GenerateOptions, query: string): GenerateOptions {
   const mat = opts.material?.trim()
   if (!mat || mat.length <= SLICE_THRESHOLD) return opts
-  return { ...opts, material: sliceMaterial(mat, query) }
+  return {
+    ...opts,
+    material: sliceMaterial(mat, query, undefined, { mustInclude: opts.intent?.mustInclude }),
+  }
 }
 
 function asStr(v: unknown): string {
@@ -118,11 +121,13 @@ function readModelIntent(raw: Record<string, unknown>): Partial<DeckIntent> {
   const must = Array.isArray(raw.mustInclude)
     ? raw.mustInclude.map((x) => asStr(x)).filter(Boolean)
     : []
+  const avoid = Array.isArray(raw.avoid) ? raw.avoid.map((x) => asStr(x)).filter(Boolean) : []
   return {
     purpose,
     audience: asStr(raw.audience) || undefined,
     outcome: asStr(raw.outcome) || undefined,
     mustInclude: must,
+    avoid,
   }
 }
 
@@ -169,6 +174,7 @@ export function normalizeStructure(raw: unknown, topic: string, opts: GenerateOp
     audience: intent.audience,
     outcome: intent.outcome,
     mustInclude: intent.mustInclude,
+    avoid: intent.avoid,
     title,
     subtitle: asStr(o.subtitle) || undefined,
     theme: coerceTheme(o.theme, opts.theme),

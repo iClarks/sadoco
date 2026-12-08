@@ -8,6 +8,7 @@ import { icons } from '../lib/icons'
 import { escapeHtml } from '../lib/markdown'
 import { liveTitles, renderLive } from '../lib/live'
 import { t } from '../i18n'
+import { bumpEditCounter } from '../lib/editCounters'
 import type { DeckPurpose, GenerateOptions, Section, Structure, ThemeName } from '../types'
 
 const PURPOSE_OPTIONS: Array<{ value: DeckPurpose; key: string }> = [
@@ -117,11 +118,19 @@ export function startStructure(topic: string, opts: GenerateOptions): void {
         }
         rich = body.querySelector<HTMLInputElement>('[data-rich]')?.checked ?? rich
         const intent = intentFromEditor(liveOpts.intent, edited)
+        if (structureFieldsChanged(structure, edited)) bumpEditCounter('structureFieldsChanged')
         close()
         startPageOutline(
           trimmed,
           { ...liveOpts, understanding: edited.understanding, intent, richContent: rich },
-          { ...edited, purpose: intent.purpose, audience: intent.audience, outcome: intent.outcome, mustInclude: intent.mustInclude },
+          {
+            ...edited,
+            purpose: intent.purpose,
+            audience: intent.audience,
+            outcome: intent.outcome,
+            mustInclude: intent.mustInclude,
+            avoid: intent.avoid,
+          },
         )
       },
     })
@@ -210,6 +219,9 @@ function renderEditor(structure: Structure, rich: boolean): string {
         </label>
         <label class="intent-fields__wide"><span>${t('struct.mustLabel')}</span>
           <input class="form-input" data-must value="${escapeHtml((structure.mustInclude ?? []).join('、'))}" placeholder="${escapeHtml(t('struct.mustPh'))}">
+        </label>
+        <label class="intent-fields__wide"><span>${t('struct.avoidLabel')}</span>
+          <input class="form-input" data-avoid value="${escapeHtml((structure.avoid ?? []).join('、'))}" placeholder="${escapeHtml(t('struct.avoidPh'))}">
         </label>
       </div>
     </div>
@@ -334,10 +346,8 @@ function collectStructure(body: HTMLElement, topic: string): Structure {
   const purpose = body.querySelector<HTMLElement>('[data-purpose].active')?.dataset.purpose as DeckPurpose | undefined
   const audience = body.querySelector<HTMLInputElement>('[data-audience]')?.value.trim() || undefined
   const outcome = body.querySelector<HTMLInputElement>('[data-outcome]')?.value.trim() || undefined
-  const mustInclude = (body.querySelector<HTMLInputElement>('[data-must]')?.value ?? '')
-    .split(/[、,，;；]/)
-    .map((s) => s.trim())
-    .filter(Boolean)
+  const mustInclude = splitField(body.querySelector<HTMLInputElement>('[data-must]')?.value)
+  const avoid = splitField(body.querySelector<HTMLInputElement>('[data-avoid]')?.value)
 
   const sections: Section[] = []
   body.querySelectorAll<HTMLElement>('[data-row]').forEach((row) => {
@@ -348,5 +358,28 @@ function collectStructure(body: HTMLElement, topic: string): Structure {
     if (ttl || brief) sections.push({ title: ttl || (brief as string), brief: ttl ? brief : undefined, pages })
   })
 
-  return { understanding, purpose, audience, outcome, mustInclude, title, subtitle, theme, sections }
+  return { understanding, purpose, audience, outcome, mustInclude, avoid, title, subtitle, theme, sections }
+}
+
+function splitField(raw: string | undefined): string[] {
+  return (raw ?? '')
+    .split(/[、,，;；]/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
+
+function sameList(a: string[] | undefined, b: string[] | undefined): boolean {
+  return (a ?? []).join('\u0001') === (b ?? []).join('\u0001')
+}
+
+/** True when the user changed the brief or a part before leaving the structure card. */
+function structureFieldsChanged(before: Structure, after: Structure): boolean {
+  if ((before.purpose ?? '') !== (after.purpose ?? '')) return true
+  if ((before.audience ?? '') !== (after.audience ?? '')) return true
+  if ((before.outcome ?? '') !== (after.outcome ?? '')) return true
+  if ((before.understanding ?? '') !== (after.understanding ?? '')) return true
+  if (!sameList(before.mustInclude, after.mustInclude)) return true
+  if (!sameList(before.avoid, after.avoid)) return true
+  const sig = (sections: Section[]) => sections.map((s) => `${s.title}\u0001${s.brief ?? ''}\u0001${s.pages ?? ''}`).join('\n')
+  return sig(before.sections) !== sig(after.sections)
 }
