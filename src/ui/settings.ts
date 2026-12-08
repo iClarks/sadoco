@@ -1,6 +1,7 @@
 import {
   loadSettings,
   saveSettings,
+  isConfigured,
   DEFAULT_SETTINGS,
   hasSystemKey,
   hasSystemImageKey,
@@ -12,8 +13,12 @@ import {
 import { MODEL_PRESETS, modelChoicesFor, modelNote } from '../llm/models'
 import { ABSTRACT_STYLES } from '../images/abstract'
 import { escapeHtml } from '../lib/markdown'
+import { loadPendingGen } from '../lib/pendingGen'
 import { toast } from '../lib/toast'
+import { navigate } from '../router'
 import { t } from '../i18n'
+import { startGuidedGeneration } from './guided'
+import { quickGenerateAndPlay } from './generating'
 
 const PROVIDER_HINTS: Record<Provider, { base: string; model: string; noteKey: string }> = {
   anthropic: {
@@ -35,9 +40,21 @@ export function renderSettings(view: HTMLElement): () => void {
   // Whether the model field is in free-text "custom" mode (vs picking from the list).
   let customModel = false
 
+  const pending = loadPendingGen()
+  const pendingBlock = pending
+    ? `<div class="pending-gen" data-pending>
+        <div class="pending-gen__text">
+          <b title="${escapeHtml(pending.topic)}">${t('settings.pendingTitle').replace('{topic}', escapeHtml(clipTopic(pending.topic)))}</b>
+          <span>${t(isConfigured(state) ? 'settings.pendingHintReady' : 'settings.pendingHint')}</span>
+        </div>
+        <button type="button" class="btn btn--primary" data-pending-go>${t('settings.pendingGo')}</button>
+      </div>`
+    : ''
+
   view.innerHTML = `
     <div class="section-head"><h2>${t('nav.settings')}</h2></div>
     <div class="form">
+      ${pendingBlock}
       ${
         hasSystemKey
           ? `<div class="notice notice--ok">${t('settings.systemNotice').replace('{model}', escapeHtml(SYSTEM_DEEPSEEK.model))}</div>`
@@ -325,7 +342,7 @@ export function renderSettings(view: HTMLElement): () => void {
     brandLogoFileEl.value = ''
   })
 
-  view.querySelector('[data-save]')!.addEventListener('click', () => {
+  const persist = (): boolean => {
     // Fall back to placeholder defaults for empty base/model.
     const hint = PROVIDER_HINTS[state.provider]
     if (!state[state.provider].baseUrl.trim()) state[state.provider].baseUrl = hint.base
@@ -333,7 +350,34 @@ export function renderSettings(view: HTMLElement): () => void {
     saveSettings(state)
     customModel = false
     paint()
+    return isConfigured(loadSettings())
+  }
+
+  view.querySelector('[data-save]')!.addEventListener('click', () => {
+    persist()
     toast(t('settings.saved'))
+  })
+
+  view.querySelector('[data-pending-go]')?.addEventListener('click', () => {
+    if (!persist()) {
+      toast(t('err.noKey'))
+      keyEl.focus()
+      keyEl.scrollIntoView({ block: 'center', inline: 'nearest' })
+      return
+    }
+    const next = loadPendingGen()
+    if (!next) return
+    const start = () => {
+      if (next.mode === 'quick') quickGenerateAndPlay(next.topic, next.opts)
+      else startGuidedGeneration(next.topic, next.opts)
+    }
+    // hashchange is queued, not sync. Home has to restore the topic before
+    // quick mode drops the pending record on a successful save.
+    window.addEventListener('hashchange', function onHash() {
+      window.removeEventListener('hashchange', onHash)
+      start()
+    })
+    navigate('#/')
   })
 
   view.querySelector('[data-reset]')!.addEventListener('click', () => {
@@ -350,5 +394,15 @@ export function renderSettings(view: HTMLElement): () => void {
   })
 
   paint()
+  // Arriving from a blocked generation lands the API key field under the
+  // toast and the tab bar on a short phone. Bring it into the open band.
+  if (pending && !state[state.provider].apiKey.trim()) {
+    requestAnimationFrame(() => keyEl.scrollIntoView({ block: 'center', inline: 'nearest' }))
+  }
   return () => {}
+}
+
+function clipTopic(topic: string): string {
+  const text = topic.trim()
+  return text.length > 22 ? `${text.slice(0, 22)}…` : text
 }

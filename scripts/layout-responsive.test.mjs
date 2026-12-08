@@ -9,6 +9,10 @@ const chrome = `${css}\n${tokens}`
 const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8')
 const player = readFileSync(new URL('../src/player/player.css', import.meta.url), 'utf8')
 const viewer = readFileSync(new URL('../src/ui/viewer.ts', import.meta.url), 'utf8')
+const guided = readFileSync(new URL('../src/ui/guided.ts', import.meta.url), 'utf8')
+const generating = readFileSync(new URL('../src/ui/generating.ts', import.meta.url), 'utf8')
+const settings = readFileSync(new URL('../src/ui/settings.ts', import.meta.url), 'utf8')
+const home = readFileSync(new URL('../src/ui/home.ts', import.meta.url), 'utf8')
 
 test('viewport covers the safe area and lets the keyboard resize the page', () => {
   assert.match(html, /viewport-fit=cover/)
@@ -45,6 +49,26 @@ test('player controls grow for coarse pointers and clear the safe area', () => {
   assert.match(player, /pointer:\s*coarse/)
   assert.match(player, /safe-area-inset-bottom/)
   assert.match(player, /safe-area-inset-left/)
+})
+
+test('model sheet keeps the continue control outside the scrolling options', () => {
+  assert.match(guided, /data-scroll><\/div><div class="clarify__actions" data-dock>/)
+  assert.match(css, /\.clarify\s*\{[^}]*display:\s*grid/)
+  assert.match(css, /\.clarify\s*\{[^}]*grid-template-rows:\s*minmax\(0,\s*1fr\)\s*auto/)
+  assert.match(css, /\.clarify__scroll\s*\{[^}]*overflow-y:\s*auto/)
+  assert.match(css, /\.clarify__actions\s*\{[^}]*flex:\s*none/)
+  assert.match(css, /body:has\(\.overlay\) \.toast/)
+})
+
+test('a missing key returns to the generation that was started', () => {
+  assert.match(guided, /savePendingGen\(\{ mode: 'guided'/)
+  assert.match(generating, /savePendingGen\(\{ mode: 'quick'/)
+  assert.match(settings, /data-pending-go/)
+  assert.match(settings, /startGuidedGeneration/)
+  assert.match(settings, /quickGenerateAndPlay/)
+  assert.match(home, /loadPendingGen/)
+  assert.match(css, /\.form-input\s*\{[^}]*scroll-margin-bottom:\s*calc\(var\(--tab-h\)/)
+  assert.match(css, /\.pending-gen\s*\{[^}]*position:\s*sticky/)
 })
 
 test('viewer tools can open without covering the slide as a rotate wall', () => {

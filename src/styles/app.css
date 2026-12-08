@@ -393,7 +393,32 @@ button { font-family: inherit; }
 .empty p { margin: 0 0 20px; }
 
 /* ---------- Settings ---------- */
-.form { display: flex; flex-direction: column; gap: 22px; max-width: 640px; }
+.form { display: flex; flex-direction: column; gap: 22px; max-width: 640px; padding-bottom: 72px; }
+/* Shown when generation paused for a missing key. Sticks under the app bar
+   so “保存并继续” stays reachable after the user scrolls to the key. */
+.pending-gen {
+  position: sticky;
+  top: calc(max(10px, var(--safe-top)) + 54px);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  background: #14182c;
+  border: 1px solid color-mix(in srgb, var(--brand) 42%, var(--border));
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
+}
+.pending-gen__text { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.pending-gen__text b {
+  color: var(--text-strong);
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pending-gen__text span { color: var(--text-muted); font-size: 13px; line-height: 1.45; }
+.pending-gen .btn { width: 100%; }
 .form-group { display: flex; flex-direction: column; gap: 8px; }
 .form-group > label { font-weight: 650; font-size: 15px; color: var(--text-strong); }
 .form-group .hint { font-size: 13px; color: var(--text-dim); }
@@ -407,6 +432,9 @@ button { font-family: inherit; }
   font-size: 16px;
   font-family: inherit;
   outline: none;
+  /* Clear the sticky app bar above and the tab bar + toast below. */
+  scroll-margin-top: 80px;
+  scroll-margin-bottom: calc(var(--tab-h) + 88px);
 }
 .form-input:focus { border-color: color-mix(in srgb, var(--brand) 55%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 14%, transparent); }
 .switch { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; color: var(--text); cursor: pointer; user-select: none; }
@@ -427,6 +455,7 @@ button { font-family: inherit; }
   display: grid; place-items: center; padding: 24px;
   background: color-mix(in srgb, #05070f 82%, transparent);
   backdrop-filter: blur(10px);
+  overscroll-behavior: contain;
 }
 .gen { width: min(680px, 100%); text-align: center; }
 .gen__spinner { width: 46px; height: 46px; margin: 0 auto 22px; border-radius: 50%;
@@ -625,9 +654,17 @@ html:has(.ed-actions) { scroll-padding-bottom: calc(var(--tab-h) + 76px); }
 .clarify {
   width: min(680px, 100%);
   max-height: 86vh;
-  overflow-y: auto;
-  padding: 28px clamp(20px, 4vw, 32px);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
+  padding: 0;
   text-align: left;
+}
+.clarify__scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 28px clamp(20px, 4vw, 32px) 12px;
 }
 .clarify__head h2 { font-size: 22px; margin: 0 0 6px; color: var(--text-strong); }
 .clarify__head p { margin: 0; color: var(--text-muted); font-size: 15px; }
@@ -660,7 +697,17 @@ html:has(.ed-actions) { scroll-padding-bottom: calc(var(--tab-h) + 76px); }
 .clarify__custom { width: 100%; margin-top: 10px; }
 .clarify__loading { font-size: 13px; color: var(--brand); margin: 12px 0 -6px; animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.45; } }
-.clarify__actions { display: flex; align-items: center; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
+.clarify__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 12px clamp(20px, 4vw, 32px) max(14px, var(--safe-bottom));
+  border-top: 1px solid var(--border);
+  background: #14182c;
+}
 .clarify__actions-right { margin-left: auto; display: flex; gap: 10px; }
 
 /* Pre-generation model picker */
@@ -1317,10 +1364,21 @@ body.playing .view { padding: 0; max-width: none; }
   border-radius: 22px 22px 0 0;
   padding-bottom: max(16px, var(--safe-bottom));
 }
+/* The model sheet docks its actions; safe-area padding lives on that dock. */
+.overlay > .clarify.card {
+  padding-bottom: 0;
+  min-height: 0;
+  background: #14182c;
+}
 .gen.card { padding: 20px 16px max(16px, var(--safe-bottom)); }
 .toast, .sw-update {
   bottom: calc(12px + var(--tab-h));
   max-width: calc(100% - 24px);
+}
+/* A toast parked above the tab bar sits on the sheet's action dock. */
+body:has(.overlay) .toast {
+  top: max(16px, var(--safe-top));
+  bottom: auto;
 }
 body.playing .toast, body.playing .sw-update {
   bottom: max(16px, var(--safe-bottom));
@@ -1401,6 +1459,8 @@ body.playing .toast, body.playing .sw-update {
 }
 
 @media (min-width: 760px) {
+  .pending-gen { flex-direction: row; align-items: center; }
+  .pending-gen .btn { width: auto; flex: none; }
   .library-head { align-items: center; }
   .library-right { margin-left: auto; width: auto; flex-direction: row; align-items: center; }
   .library-tools, .library-io, .search { width: auto; }

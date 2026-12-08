@@ -14,6 +14,7 @@ import { startStructure } from './structure'
 import { navigate } from '../router'
 import { toast } from '../lib/toast'
 import { escapeHtml } from '../lib/markdown'
+import { savePendingGen, clearPendingGen } from '../lib/pendingGen'
 import { t } from '../i18n'
 import type { ClarifyQuestion, Clarification, GenerateOptions } from '../types'
 
@@ -34,6 +35,7 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
   opts = prepareOptions(trimmed, opts)
   const initial = loadSettings()
   if (!isConfigured(initial) && !usable(initial, 'anthropic') && !usable(initial, 'openai')) {
+    savePendingGen({ mode: 'guided', topic: trimmed, opts })
     toast(t('err.noKey'))
     navigate('#/settings')
     return
@@ -41,9 +43,12 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
 
   const el = document.createElement('div')
   el.className = 'overlay'
-  el.innerHTML = `<div class="clarify card"><div data-body></div></div>`
+  // Scroll region and the action dock are siblings so the dock stays on
+  // screen when the options are taller than a phone sheet.
+  el.innerHTML = `<div class="clarify card"><div class="clarify__scroll" data-scroll></div><div class="clarify__actions" data-dock></div></div>`
   document.body.appendChild(el)
-  const body = el.querySelector<HTMLElement>('[data-body]')!
+  const scroll = el.querySelector<HTMLElement>('[data-scroll]')!
+  const dock = el.querySelector<HTMLElement>('[data-dock]')!
   const close = () => {
     el.remove()
   }
@@ -59,7 +64,7 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
       if (usable(draft, other)) draft.provider = other
     }
 
-    body.innerHTML = `
+    scroll.innerHTML = `
       <div class="clarify__head">
         <h2>${t('guided.pickModel')}</h2>
         <p>${t('guided.pickModelSub').replace('{topic}', escapeHtml(trimmed))}</p>
@@ -93,23 +98,22 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
         </div>
         <div class="modelpick__note" data-bg-note></div>
         <div class="modelpick__note" data-note></div>
-      </div>
-      <div class="clarify__actions">
-        <button class="btn btn--ghost" data-settings>${t('guided.moreSettings')}</button>
-        <div class="clarify__actions-right">
-          <button class="btn btn--ghost" data-cancel>${t('common.cancel')}</button>
-          <button class="btn btn--primary" data-go>${t('guided.start')}</button>
-        </div>
       </div>`
+    dock.innerHTML = `
+        <button class="btn btn--ghost" type="button" data-settings>${t('guided.moreSettings')}</button>
+        <div class="clarify__actions-right">
+          <button class="btn btn--ghost" type="button" data-cancel>${t('common.cancel')}</button>
+          <button class="btn btn--primary" type="button" data-go>${t('guided.start')}</button>
+        </div>`
 
-    const segBtns = body.querySelectorAll<HTMLButtonElement>('[data-provider]')
-    const modelSel = body.querySelector<HTMLSelectElement>('[data-model]')!
-    const noteEl = body.querySelector<HTMLElement>('[data-note]')!
-    const goBtn = body.querySelector<HTMLButtonElement>('[data-go]')!
-    const thinkRow = body.querySelector<HTMLElement>('[data-think-row]')!
-    const thinkBox = body.querySelector<HTMLInputElement>('[data-thinking]')!
-    const bgBox = body.querySelector<HTMLInputElement>('[data-bg-enabled]')!
-    const bgNote = body.querySelector<HTMLElement>('[data-bg-note]')!
+    const segBtns = scroll.querySelectorAll<HTMLButtonElement>('[data-provider]')
+    const modelSel = scroll.querySelector<HTMLSelectElement>('[data-model]')!
+    const noteEl = scroll.querySelector<HTMLElement>('[data-note]')!
+    const goBtn = dock.querySelector<HTMLButtonElement>('[data-go]')!
+    const thinkRow = scroll.querySelector<HTMLElement>('[data-think-row]')!
+    const thinkBox = scroll.querySelector<HTMLInputElement>('[data-thinking]')!
+    const bgBox = scroll.querySelector<HTMLInputElement>('[data-bg-enabled]')!
+    const bgNote = scroll.querySelector<HTMLElement>('[data-bg-note]')!
 
     const paintBg = () => {
       bgBox.checked = draft.images.enabled
@@ -135,7 +139,7 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
       thinkBox.checked = draft.thinking
 
       const activePreset = presetFor(draft.provider, cfg.baseUrl)
-      body.querySelectorAll<HTMLElement>('[data-preset]').forEach((chip) => {
+      scroll.querySelectorAll<HTMLElement>('[data-preset]').forEach((chip) => {
         chip.classList.toggle('active', MODEL_PRESETS[Number(chip.dataset.preset)] === activePreset)
       })
 
@@ -161,7 +165,7 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
         paint()
       }),
     )
-    body.querySelector('[data-presets]')!.addEventListener('click', (e) => {
+    scroll.querySelector('[data-presets]')!.addEventListener('click', (e) => {
       const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-preset]')
       if (!chip) return
       const p = MODEL_PRESETS[Number(chip.dataset.preset)]
@@ -177,17 +181,22 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
       paintBg()
     })
 
-    body.querySelector('[data-settings]')!.addEventListener('click', () => {
+    dock.querySelector('[data-settings]')!.addEventListener('click', () => {
+      // Persist the service they just picked so Settings opens on that
+      // provider, and remember the topic so they can come back to this step.
+      saveSettings(draft)
+      savePendingGen({ mode: 'guided', topic: trimmed, opts })
       close()
       navigate('#/settings')
     })
-    body.querySelector('[data-cancel]')!.addEventListener('click', close)
+    dock.querySelector('[data-cancel]')!.addEventListener('click', close)
     goBtn.addEventListener('click', () => {
       if (!isConfigured(draft)) {
         toast(t('err.noKeyShort'))
         return
       }
       saveSettings(draft)
+      clearPendingGen()
       goQuestions()
     })
 
@@ -197,6 +206,7 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
   /* --------------------------- step 2: questions --------------------------- */
 
   const goQuestions = () => {
+    clearPendingGen()
     // Specific topics go straight to the structure card, which is still editable.
     if (!opts.intent || !shouldAsk(opts.intent)) {
       close()
@@ -207,37 +217,38 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
   }
 
   const showQuestions = (questions: ClarifyQuestion[]) => {
-    body.innerHTML = `
+    scroll.innerHTML = `
       <div class="clarify__head">
         <h2>${t('guided.qTitle')}</h2>
         <p>${t('guided.qSub')}</p>
       </div>
       <div class="clarify__list">
         ${questions.map(renderQuestion).join('')}
-      </div>
-      <div class="clarify__actions">
-        <button class="btn btn--ghost" data-back>${t('common.prevStep')}</button>
-        <button class="btn btn--ghost" data-skip>${t('guided.skipToStructure')}</button>
-        <div class="clarify__actions-right">
-          <button class="btn btn--ghost" data-cancel>${t('common.cancel')}</button>
-          <button class="btn btn--primary" data-go>${t('common.next')}</button>
-        </div>
       </div>`
+    dock.innerHTML = `
+        <button class="btn btn--ghost" type="button" data-back>${t('common.prevStep')}</button>
+        <button class="btn btn--ghost" type="button" data-skip>${t('guided.skipToStructure')}</button>
+        <div class="clarify__actions-right">
+          <button class="btn btn--ghost" type="button" data-cancel>${t('common.cancel')}</button>
+          <button class="btn btn--primary" type="button" data-go>${t('common.next')}</button>
+        </div>`
 
-    const list = body.querySelector<HTMLElement>('.clarify__list')!
+    const list = scroll.querySelector<HTMLElement>('.clarify__list')!
     list.addEventListener('click', (e) => {
       const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-opt]')
       if (chip) chip.classList.toggle('active')
     })
 
-    body.querySelector('[data-back]')!.addEventListener('click', showModel)
-    body.querySelector('[data-cancel]')!.addEventListener('click', close)
-    body.querySelector('[data-skip]')!.addEventListener('click', () => {
+    dock.querySelector('[data-back]')!.addEventListener('click', showModel)
+    dock.querySelector('[data-cancel]')!.addEventListener('click', close)
+    dock.querySelector('[data-skip]')!.addEventListener('click', () => {
+      clearPendingGen()
       close()
       startStructure(trimmed, opts)
     })
-    body.querySelector('[data-go]')!.addEventListener('click', () => {
-      const clarifications = collectAnswers(body, questions)
+    dock.querySelector('[data-go]')!.addEventListener('click', () => {
+      clearPendingGen()
+      const clarifications = collectAnswers(scroll, questions)
       const intent = opts.intent ? applyClarifications(opts.intent, clarifications, questions) : opts.intent
       close()
       startStructure(trimmed, { ...opts, clarifications, intent })
