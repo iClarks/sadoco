@@ -61,11 +61,11 @@ export function renderViewer(view: HTMLElement, id: string, shareData?: string):
   view.innerHTML = `
     <div class="viewer">
       <div class="viewer__bar show">
-        <button class="btn btn--sm" data-back>${icons.back} ${t('common.back')}</button>
+        <button class="btn btn--sm viewer__back" data-back><span class="viewer__back-icon" aria-hidden="true">${icons.back}</span><span class="viewer__back-label">${t('common.back')}</span></button>
         <div class="viewer__title" data-title></div>
         <span class="viewer__timer" data-timer title="${t('viewer.timerTitle')}">${icons.clock}<b>00:00</b></span>
-        <button class="btn btn--sm viewer__more" data-more title="${t('viewer.more')}">⋯</button>
-        <div class="viewer__tools" data-tools>
+        <button class="btn btn--sm viewer__more" type="button" data-more aria-expanded="false" aria-controls="viewer-tools" title="${t('viewer.more')}">⋯</button>
+        <div class="viewer__tools" id="viewer-tools" data-tools>
           <button class="btn btn--sm" data-step title="${t('viewer.stepMode')}">${icons.steps}</button>
           <button class="btn btn--sm" data-narrate title="${t('viewer.narrate')}">${icons.speaker}</button>
           <button class="btn btn--sm" data-rehearse title="${t('reh.button')}">${icons.stopwatch}</button>
@@ -109,9 +109,11 @@ export function renderViewer(view: HTMLElement, id: string, shareData?: string):
       <div class="viewer__mount" data-mount></div>
       <div class="rotate-hint" data-rotate-hint>
         <div class="rotate-hint__icon">${icons.rotate}</div>
-        <p class="rotate-hint__title">${t('viewer.rotate.title')}</p>
-        <p class="rotate-hint__sub">${t('viewer.rotate.sub')}</p>
-        <button class="btn btn--sm" data-rotate-dismiss>${t('viewer.rotate.dismiss')}</button>
+        <div class="rotate-hint__copy">
+          <p class="rotate-hint__title">${t('viewer.rotate.title')}</p>
+          <p class="rotate-hint__sub">${t('viewer.rotate.sub')}</p>
+        </div>
+        <button class="btn btn--sm" type="button" data-rotate-dismiss>${t('viewer.rotate.dismiss')}</button>
       </div>
     </div>`
 
@@ -128,26 +130,46 @@ export function renderViewer(view: HTMLElement, id: string, shareData?: string):
   // Auto-hide the top bar; reveal handles cursor hiding for the deck itself.
   // Also nudge on tap (pointerdown) so touch users — who fire no mousemove —
   // can bring the bar back to reach 返回 / 总览 after it hides.
+  const toolsEl = view.querySelector<HTMLElement>('[data-tools]')!
+  const moreBtn = view.querySelector<HTMLButtonElement>('[data-more]')!
+  const setToolsOpen = (open: boolean) => {
+    toolsEl.classList.toggle('open', open)
+    moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false')
+  }
   const nudgeBar = () => {
     bar.classList.add('show')
     window.clearTimeout(hideTimer)
+    // Keep the bar up while the tool sheet is open so it isn't faded out.
+    if (toolsEl.classList.contains('open')) return
     hideTimer = window.setTimeout(() => bar.classList.remove('show'), 2600)
   }
   viewerEl.addEventListener('mousemove', nudgeBar)
-  viewerEl.addEventListener('pointerdown', nudgeBar)
+  viewerEl.addEventListener('pointerdown', (e) => {
+    const target = e.target as HTMLElement
+    if (!toolsEl.contains(target) && !target.closest('[data-more]')) setToolsOpen(false)
+    nudgeBar()
+  })
   nudgeBar()
 
-  // Narrow screens tuck the secondary tools behind a "⋯" menu; any tool click
-  // closes it again.
-  const toolsEl = view.querySelector<HTMLElement>('[data-tools]')!
-  view.querySelector('[data-more]')!.addEventListener('click', (e) => {
+  // Phones and tablets tuck secondary tools into a sheet; a tool click closes it.
+  moreBtn.addEventListener('click', (e) => {
     e.stopPropagation()
-    toolsEl.classList.toggle('open')
+    setToolsOpen(!toolsEl.classList.contains('open'))
+    nudgeBar()
   })
-  toolsEl.addEventListener('click', () => toolsEl.classList.remove('open'))
+  toolsEl.addEventListener('click', () => {
+    setToolsOpen(false)
+    nudgeBar()
+  })
+  viewerEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && toolsEl.classList.contains('open')) {
+      e.stopPropagation()
+      setToolsOpen(false)
+      moreBtn.focus()
+    }
+  })
 
-  // Portrait phones show a "rotate to landscape" nudge (a 16:9 deck is tiny in
-  // portrait). It's playable either way; dismissing hides it for the session.
+  // Portrait phones offer a landscape banner. The deck stays usable either way.
   view.querySelector('[data-rotate-dismiss]')!.addEventListener('click', () =>
     viewerEl.classList.add('rotate-dismissed'),
   )

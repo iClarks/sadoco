@@ -35,18 +35,20 @@ function renderAppbar(route?: Route): void {
   const account = user
     ? `<span class="nav-user" title="${escapeHtml(user.email)}">${escapeHtml(user.email)}</span>
        <button type="button" class="nav-btn" data-logout>${t('nav.logout')}</button>`
-    : `<a href="#/login" data-nav="login">${t('nav.login')}</a>`
+    : `<a class="nav-btn" href="#/login" data-nav="login">${t('nav.login')}</a>`
   appbar.innerHTML = `
     <a class="brand" href="#/">
       <span class="brand__logo">${icons.play}</span>
-      ${t('app.name')}
+      <span class="brand__name">${t('app.name')}</span>
     </a>
-    <nav class="nav">
-      <a href="#/" data-nav="home">${t('nav.home')}</a>
-      <a href="#/library" data-nav="library">${t('nav.library')}</a>
-      <a href="#/settings" data-nav="settings">${t('nav.settings')}</a>
+    <div class="appbar__tools">
       ${account}
       <button type="button" class="lang-toggle" data-lang title="${t('lang.toggleTitle')}">${t('lang.toggle')}</button>
+    </div>
+    <nav class="nav" aria-label="${escapeHtml(t('nav.primary'))}">
+      <a href="#/" data-nav="home"><span class="nav__icon">${icons.home}</span><span class="nav__label">${t('nav.home')}</span></a>
+      <a href="#/library" data-nav="library"><span class="nav__icon">${icons.library}</span><span class="nav__label">${t('nav.library')}</span></a>
+      <a href="#/settings" data-nav="settings"><span class="nav__icon">${icons.settings}</span><span class="nav__label">${t('nav.settings')}</span></a>
     </nav>`
   appbar.querySelector('[data-lang]')!.addEventListener('click', () => toggleLang())
   appbar.querySelector('[data-logout]')?.addEventListener('click', () => {
