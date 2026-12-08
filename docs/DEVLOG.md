@@ -1,6 +1,6 @@
 # 开发日志(Claude Code 会话存档)
 
-> SaDoCo 的部署以仓库根目录 README 为准：站点 https://saydoco.com ，Railway 服务 `sadoco`。
+> SayDoCo 的部署以仓库根目录 README 为准：站点 https://saydoco.com ，Railway 服务 `sadoco`。
 > https://v1.saydoco.com 是钉在提交 ab1a8a3 的旧 Next.js 应用，不是本文档描述的产品。
 > 下文是上游 ppt2html-v3 的开发日志。
 

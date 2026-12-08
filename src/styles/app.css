@@ -179,6 +179,16 @@ button { font-family: inherit; }
   border: 1px solid color-mix(in srgb, var(--brand) 30%, transparent);
   margin-bottom: 20px;
 }
+.hero__kicker:has(+ .hero__motto) { margin-bottom: 10px; }
+.hero p.hero__motto {
+  margin: 0 0 12px;
+  max-width: 40rem;
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 650;
+  color: var(--text);
+  text-wrap: balance;
+}
 .hero h1 {
   font-size: clamp(32px, 6vw, 56px);
   line-height: 1.1;
@@ -1325,6 +1335,10 @@ body.playing .view { padding: 0; max-width: none; }
 .composer__actions .btn--primary { grid-column: 1 / -1; min-height: 48px; }
 .hero { margin-bottom: 14px; text-align: start; }
 .hero h1 { font-size: clamp(28px, 8vw, 40px); margin-bottom: 8px; }
+.hero p.hero__motto { margin-bottom: 8px; font-size: 15px; }
+/* The kicker icon has no intrinsic size. Cap it on a phone so the motto
+   still fits above the composer and the primary action stays above the tab bar. */
+.hero__kicker svg { width: 64px; height: 64px; flex: none; }
 .composer__input { min-height: 84px; }
 .hero__kicker { justify-content: flex-start; }
 .hero p { margin-inline: 0; }
@@ -1474,7 +1488,9 @@ body.playing .toast, body.playing .sw-update {
   .hero h1 { font-size: clamp(40px, 5vw, 56px); margin-bottom: 14px; }
   .composer__input { min-height: 96px; }
   .hero__kicker { justify-content: center; }
+  .hero__kicker svg { width: 112px; height: 112px; }
   .hero p { margin-inline: auto; }
+  .hero p.hero__motto { margin-inline: auto; margin-bottom: 14px; }
   .ed-status { flex-basis: auto; }
   .sharepanel, .stylepick, .rehearse-summary, .viewer__help {
     align-items: center;

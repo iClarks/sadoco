@@ -1,8 +1,8 @@
-# SaDoCo
+# SayDoCo
 
 输入一句话主题，AI 编排结构与版式，生成一份 HTML 课件，并在浏览器里像 PPT 一样播放。界面、播放器、主题和生成流程来自 [ppt2html-v3](https://github.com/clarkyu/ppt2html-v3)（Vite + TypeScript，无框架，reveal.js，IndexedDB，浏览器内 BYOK）。
 
-公开站点是 **https://saydoco.com**，同时提供 **https://www.saydoco.com**。拼写是 SaDoCo / `sadoco`。域名是 saydoco.com。
+公开站点是 **https://saydoco.com**，同时提供 **https://www.saydoco.com**。界面上的名字是 SayDoCo。仓库、包名和 Railway 服务名是 `sadoco`。域名是 saydoco.com。
 
 ## 部署到哪里
 
