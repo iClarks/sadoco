@@ -126,8 +126,8 @@ export function renderHome(view: HTMLElement): () => void {
         <textarea class="composer__input" data-topic
           placeholder="${escapeHtml(t('home.placeholder'))}"></textarea>
         <div class="composer__inputtools">
-          <button class="btn btn--ghost btn--sm" data-voice hidden title="${escapeHtml(t('home.voice'))}">${icons.mic}</button>
-          <button class="btn btn--ghost btn--sm" data-paste hidden title="${escapeHtml(t('home.paste'))}">${icons.clipboard}</button>
+          <button class="btn btn--ghost btn--sm" data-voice hidden type="button" aria-label="${escapeHtml(t('home.voice'))}" title="${escapeHtml(t('home.voice'))}">${icons.mic}</button>
+          <button class="btn btn--ghost btn--sm" data-paste hidden type="button" aria-label="${escapeHtml(t('home.paste'))}" title="${escapeHtml(t('home.paste'))}">${icons.clipboard}</button>
         </div>
       </div>
       <details class="composer__material" data-material-box>
@@ -169,9 +169,6 @@ export function renderHome(view: HTMLElement): () => void {
       <div class="composer__controls">
         <div class="composer__actions">
           <button class="btn btn--primary" data-quick title="${escapeHtml(t('home.quickHint'))}">${icons.sparkles} ${t('home.quick')}</button>
-          <button class="btn btn--ghost" data-sample>${icons.play} ${t('home.sample')}</button>
-          <button class="btn btn--ghost" data-templates title="${escapeHtml(t('home.templatesHint'))}">${icons.library} ${t('home.templates')}</button>
-          <button class="btn btn--ghost" data-generate title="${escapeHtml(t('home.customHint'))}">${icons.settings} ${t('home.custom')}</button>
         </div>
         <div class="composer__options">
           <label class="field"><span>${t('home.field.theme')}</span>
@@ -190,6 +187,11 @@ export function renderHome(view: HTMLElement): () => void {
             </select>
           </label>
         </div>
+      </div>
+      <div class="composer__secondary">
+        <button class="btn btn--ghost btn--sm" type="button" data-sample>${icons.play} ${t('home.sample')}</button>
+        <button class="btn btn--ghost btn--sm" type="button" data-templates title="${escapeHtml(t('home.templatesHint'))}">${icons.library} ${t('home.templates')}</button>
+        <button class="btn btn--ghost btn--sm" type="button" data-generate title="${escapeHtml(t('home.customHint'))}">${icons.settings} ${t('home.custom')}</button>
       </div>
     </div>
 
@@ -216,13 +218,13 @@ export function renderHome(view: HTMLElement): () => void {
   const briefAudienceEl = view.querySelector<HTMLInputElement>('[data-brief-audience]')!
   const briefMustEl = view.querySelector<HTMLInputElement>('[data-brief-must]')!
   const briefAvoidEl = view.querySelector<HTMLInputElement>('[data-brief-avoid]')!
-  // Wide screens show the fields. A phone shows the one-line guess so the
-  // primary button stays above the tab bar; opening the row edits the fields.
-  const briefWide = window.matchMedia('(min-width: 640px)')
+  // The brief stays collapsed at every width so the topic field and the
+  // primary button remain on the first screen. An empty topic hides it.
   const placeBrief = () => {
-    if (!briefDirty) briefDetails.open = briefWide.matches
+    const hasTopic = topicEl.value.trim().length > 0
+    briefDetails.hidden = !hasTopic
+    if (!hasTopic) briefDetails.open = false
   }
-  briefWide.addEventListener('change', placeBrief)
   // Dirty means "don't overwrite the fields while the user is editing them".
   // A value that still matches inferIntent is not locked, so one-click quick
   // and step-by-step keep today's behavior when the guess is ignored.
@@ -368,6 +370,7 @@ export function renderHome(view: HTMLElement): () => void {
   }
 
   topicEl.addEventListener('input', () => {
+    placeBrief()
     syncBriefFromTopic()
     rememberPending()
   })
@@ -423,6 +426,7 @@ export function renderHome(view: HTMLElement): () => void {
     if (!chip) return
     topicEl.value = chip.dataset.example ?? ''
     briefDirty = false
+    placeBrief()
     syncBriefFromTopic()
     rememberPending()
     topicEl.focus()
@@ -554,13 +558,23 @@ export function renderHome(view: HTMLElement): () => void {
         for (const deck of recent) {
           const card = document.createElement('div')
           card.className = 'deck-card'
+          card.tabIndex = 0
+          card.setAttribute('role', 'link')
+          card.setAttribute('aria-label', deck.title)
           card.innerHTML = `
             <div class="thumb"></div>
             <div class="deck-card__body">
               <div class="deck-card__title">${escapeHtml(deck.title)}</div>
               <div class="deck-card__meta"><span>${deck.slides.length} ${t('unit.pages')} · ${formatDate(deck.createdAt)}</span></div>
             </div>`
-          card.addEventListener('click', () => navigate(`#/play/${deck.id}`))
+          const openDeck = () => navigate(`#/play/${deck.id}`)
+          card.addEventListener('click', openDeck)
+          card.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              openDeck()
+            }
+          })
           grid.appendChild(card)
           thumbCleanups.push(mountThumb(card.querySelector<HTMLElement>('.thumb')!, deck))
         }
@@ -575,7 +589,6 @@ export function renderHome(view: HTMLElement): () => void {
 
   return () => {
     window.removeEventListener(DECKS_CHANGED, onDecks)
-    briefWide.removeEventListener('change', placeBrief)
     rec?.stop()
     thumbCleanups.forEach((fn) => fn())
   }

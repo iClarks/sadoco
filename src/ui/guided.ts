@@ -11,6 +11,7 @@ import {
 } from '../llm/settings'
 import { MODEL_PRESETS, modelChoicesFor, presetFor } from '../llm/models'
 import { startStructure } from './structure'
+import { openKeySheet } from './keySheet'
 import { navigate } from '../router'
 import { toast } from '../lib/toast'
 import { escapeHtml } from '../lib/markdown'
@@ -36,8 +37,7 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
   const initial = loadSettings()
   if (!isConfigured(initial) && !usable(initial, 'anthropic') && !usable(initial, 'openai')) {
     savePendingGen({ mode: 'guided', topic: trimmed, opts })
-    toast(t('err.noKey'))
-    navigate('#/settings')
+    openKeySheet(() => startGuidedGeneration(trimmed, opts))
     return
   }
 

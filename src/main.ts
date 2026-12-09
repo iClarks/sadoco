@@ -4,10 +4,10 @@ import { parseRoute, canLeave, setLeaveGuard, setLangHandler, getLangHandler, na
 import { icons } from './lib/icons'
 import { escapeHtml } from './lib/markdown'
 import { showSwUpdateBanner } from './lib/swUpdate'
+import { clearToasts } from './lib/toast'
 import { renderHome } from './ui/home'
 import { renderLibrary } from './ui/library'
 import { renderSettings } from './ui/settings'
-import { renderViewer } from './ui/viewer'
 import { renderDeckEditor } from './ui/editor'
 import { renderTemplates } from './ui/templates'
 import { renderAuth } from './ui/auth'
@@ -66,17 +66,52 @@ const view = document.getElementById('view')!
 let cleanup: (() => void) | null = null
 let current: Route | null = null
 
+let mountSeq = 0
+
+function showViewError(err: unknown): void {
+  console.error(err)
+  document.body.classList.remove('playing')
+  view.innerHTML = `
+    <div class="empty">
+      <h3>${t('err.viewCrashed')}</h3>
+      <p>${escapeHtml(err instanceof Error ? err.message : String(err))}</p>
+      <a class="btn btn--primary" href="#/">${t('nav.home')}</a>
+    </div>`
+}
+
 function mount(route: Route): void {
+  const seq = ++mountSeq
   cleanup?.()
   cleanup = null
   // A screen's guard/handler never outlives it.
   setLeaveGuard(null)
   setLangHandler(null)
   current = route
+  clearToasts()
 
   renderAppbar(route)
   document.body.classList.toggle('playing', route.name === 'play' || route.name === 'share')
   window.scrollTo(0, 0)
+
+  // Player, reveal.js and the viewer load only when a deck is opened, so the
+  // home screen does not download them. A fast import skips the loading line.
+  if (route.name === 'play' || route.name === 'share') {
+    view.replaceChildren()
+    const playId = route.name === 'play' ? route.id : 'shared'
+    const shareData = route.name === 'share' ? route.data : undefined
+    void import('./ui/viewer').then(({ renderViewer }) => {
+      if (seq !== mountSeq) return
+      try {
+        cleanup = renderViewer(view, playId, shareData)
+      } catch (err) {
+        showViewError(err)
+      }
+    }).catch((err: unknown) => {
+      if (seq !== mountSeq) return
+      showViewError(err)
+    })
+    return
+  }
 
   try {
     switch (route.name) {
@@ -89,14 +124,8 @@ function mount(route: Route): void {
       case 'settings':
         cleanup = renderSettings(view)
         break
-      case 'play':
-        cleanup = renderViewer(view, route.id)
-        break
       case 'edit':
         cleanup = renderDeckEditor(view, route.id)
-        break
-      case 'share':
-        cleanup = renderViewer(view, 'shared', route.data)
         break
       case 'templates':
         cleanup = renderTemplates(view)
@@ -111,14 +140,7 @@ function mount(route: Route): void {
   } catch (err) {
     // A screen that throws while rendering must not leave the shell blank and
     // dead: keep the app bar (navigation still works) and say what happened.
-    console.error(err)
-    document.body.classList.remove('playing')
-    view.innerHTML = `
-      <div class="empty">
-        <h3>${t('err.viewCrashed')}</h3>
-        <p>${escapeHtml(err instanceof Error ? err.message : String(err))}</p>
-        <a class="btn btn--primary" href="#/">${t('nav.home')}</a>
-      </div>`
+    showViewError(err)
   }
 }
 

@@ -13,7 +13,8 @@
   --text: #e8ecff;
   --text-strong: #ffffff;
   --text-muted: #9aa4c8;
-  --text-dim: #6b7495;
+  /* At least 4.5:1 on the home glow (rgb(26,35,80)) and on a 6% white card over it. */
+  --text-dim: #929ab8;
 
   --brand: #8b7cff;
   --brand-2: #22d3ee;
