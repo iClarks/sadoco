@@ -47,13 +47,46 @@ test('empty topic and corrupt payloads do not come back', () => {
   savePendingGen({ mode: 'guided', topic: '   ', opts: {} }, storage)
   assert.equal(loadPendingGen(storage), null)
 
-  storage.setItem('sadoco.pendingGen.v1', '{not json')
+  storage.setItem('saydoco.pendingGen.v1', '{not json')
   assert.equal(loadPendingGen(storage), null)
 
-  storage.setItem('sadoco.pendingGen.v1', JSON.stringify({ mode: 'nope', topic: 'x' }))
+  storage.setItem('saydoco.pendingGen.v1', JSON.stringify({ mode: 'nope', topic: 'x' }))
   assert.equal(loadPendingGen(storage), null)
 
-  storage.setItem('sadoco.pendingGen.v1', JSON.stringify({ mode: 'guided', topic: 12 }))
+  storage.setItem('saydoco.pendingGen.v1', JSON.stringify({ mode: 'guided', topic: 12 }))
+  assert.equal(loadPendingGen(storage), null)
+})
+
+test('a pending generation stored under the previous key is copied forward', () => {
+  const storage = memory()
+  storage.setItem(
+    'sadoco.pendingGen.v1',
+    JSON.stringify({ mode: 'quick', topic: '茶', opts: { theme: 'ink' } }),
+  )
+  assert.deepEqual(loadPendingGen(storage), { mode: 'quick', topic: '茶', opts: { theme: 'ink' } })
+  assert.equal(storage.getItem('sadoco.pendingGen.v1'), null)
+  assert.equal(loadPendingGen(storage)?.topic, '茶')
+})
+
+test('the current pending-generation key wins over the previous key', () => {
+  const storage = memory()
+  storage.setItem('saydoco.pendingGen.v1', JSON.stringify({ mode: 'guided', topic: '新', opts: {} }))
+  storage.setItem('sadoco.pendingGen.v1', JSON.stringify({ mode: 'quick', topic: '旧', opts: {} }))
+  assert.equal(loadPendingGen(storage)?.topic, '新')
+  assert.equal(storage.getItem('sadoco.pendingGen.v1'), null)
+})
+
+test('saving or clearing drops a pending generation left under the previous key', () => {
+  const storage = memory()
+  storage.setItem('sadoco.pendingGen.v1', JSON.stringify({ mode: 'quick', topic: '旧', opts: {} }))
+  savePendingGen({ mode: 'guided', topic: '新', opts: {} }, storage)
+  assert.equal(storage.getItem('sadoco.pendingGen.v1'), null)
+  assert.equal(loadPendingGen(storage)?.topic, '新')
+
+  storage.setItem('sadoco.pendingGen.v1', JSON.stringify({ mode: 'quick', topic: '又回来了', opts: {} }))
+  clearPendingGen(storage)
+  assert.equal(storage.getItem('saydoco.pendingGen.v1'), null)
+  assert.equal(storage.getItem('sadoco.pendingGen.v1'), null)
   assert.equal(loadPendingGen(storage), null)
 })
 

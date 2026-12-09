@@ -5,41 +5,7 @@ import { t } from '../i18n'
 import type { Deck } from '../types'
 import { apiDeleteDeck, apiListDecks, apiPutDeck } from './client'
 import { getSessionUser, notifyDecksChanged } from './session'
-
-const TOMB = 'sadoco.deletedDecks.v1'
-type Tombs = Record<string, number>
-
-function loadTombs(): Tombs {
-  try {
-    const raw = localStorage.getItem(TOMB)
-    const parsed = raw ? (JSON.parse(raw) as unknown) : {}
-    if (!parsed || typeof parsed !== 'object') return {}
-    const out: Tombs = {}
-    for (const [id, ts] of Object.entries(parsed)) {
-      if (typeof ts === 'number') out[id] = ts
-    }
-    return out
-  } catch {
-    return {}
-  }
-}
-
-function saveTombs(tombs: Tombs): void {
-  localStorage.setItem(TOMB, JSON.stringify(tombs))
-}
-
-function clearTombstone(id: string): void {
-  const tombs = loadTombs()
-  if (!(id in tombs)) return
-  delete tombs[id]
-  saveTombs(tombs)
-}
-
-function rememberDelete(id: string): void {
-  const tombs = loadTombs()
-  tombs[id] = Date.now()
-  saveTombs(tombs)
-}
+import { clearTombstone, loadTombs, rememberDelete, saveTombs } from './tombstones'
 
 let inflight: Promise<boolean> | null = null
 

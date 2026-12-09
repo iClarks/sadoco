@@ -17,9 +17,9 @@
 
 ## 账号
 
-邮箱 + 密码注册和登录。会话是 **HttpOnly** cookie（`sadoco_session`），在 saydoco.com 与 www.saydoco.com 之间共享（`Domain=saydoco.com`），不放进 localStorage。改状态的请求必须来自当前页面的源，因此 v1 上的旧站不能代发登录或改课件。
+邮箱 + 密码注册和登录。会话是 **HttpOnly** cookie（`saydoco_session`），在 saydoco.com 与 www.saydoco.com 之间共享（`Domain=saydoco.com`），不放进 localStorage。改状态的请求必须来自当前页面的源，因此 v1 上的旧站不能代发登录或改课件。浏览器里如果还留着改名前的会话 cookie，服务会继续收下，直到那枚 cookie 过期，并在同一次响应里写下 `saydoco_session`，已经登录的人不会被登出。退出登录时两枚 cookie 都会清掉。
 
-不登录也可以生成课件，结果留在这台浏览器的 IndexedDB。登录后，课件会同步到 Postgres 的新表 `sadoco_accounts` / `sadoco_sessions` / `sadoco_decks`。这些表不改旧 Next.js 应用的 `users`、`decks`、`otp_codes`。
+不登录也可以生成课件，结果留在这台浏览器的 IndexedDB。登录后，课件会同步到 Postgres 的表 `saydoco_accounts` / `saydoco_sessions` / `saydoco_decks`。容器启动时，若库里还是改名前的表、且新表还不存在，会 `ALTER TABLE ... RENAME` 原样改名，不删行。这些表不改旧 Next.js 应用的 `users`、`decks`、`otp_codes`。
 
 模型 API Key 仍然只存在浏览器里（BYOK），不会上传。短信登录没有启用：当前 Railway 项目没有配置短信。
 
@@ -39,7 +39,7 @@ npm run build      # 类型检查 + 生产构建到 dist/
 npm start          # 用 $PORT（默认 8080）同时提供静态站和 /api
 ```
 
-本地 `.env` 里的 `AUTH_URL` 保持 `http://localhost:5173`，浏览器才会收下 cookie。生产服务 `saydoco` 上改为 `https://saydoco.com`。
+本地 `.env` 里的 `AUTH_URL` 保持 `http://localhost:5173`，浏览器才会收下 cookie。生产服务 `saydoco` 上改为 `https://saydoco.com`。本地库的用户、密码和库名都是 `saydoco`。若本机还有改名前创建的 Postgres 数据卷，删掉该卷再 `up`；生产环境的 `DATABASE_URL` 不用改，也不会因此丢数据。
 
 ## Railway
 
@@ -55,7 +55,7 @@ npm start          # 用 $PORT（默认 8080）同时提供静态站和 /api
 | `NODE_ENV` | `production` |
 | `PGSSL` | 仅当连接串自己没有 `sslmode` 时才需要 |
 
-容器启动时会创建上面的三张新表。不需要单独的后端平台，也不需要把模型 key 配进服务。
+容器启动时会确保上面三张表存在；改名前的旧表会先被原样改名。不需要单独的后端平台，也不需要把模型 key 配进服务。
 
 ## 技术栈
 

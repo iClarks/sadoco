@@ -13,7 +13,7 @@ import { abstractBg, resolveAbstractStyle } from './abstract'
 
 const REQ_TIMEOUT = 10000
 const CONCURRENCY = 4
-const UTM = 'utm_source=sadoco&utm_medium=referral'
+const UTM = 'utm_source=saydoco&utm_medium=referral'
 
 /** A search result plus Unsplash's download-tracking URL (stripped before use). */
 export type ImageCandidate = SlideBg & { _download?: string }

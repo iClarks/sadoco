@@ -1,10 +1,12 @@
 # Local Postgres for email/password accounts. Not used in production.
+# User, password, and database name are saydoco. A volume created before that
+# rename has to be recreated locally; production DATABASE_URL is untouched.
 services:
   db:
     image: postgres:16
     environment:
-      POSTGRES_USER: sadoco
-      POSTGRES_PASSWORD: sadoco
-      POSTGRES_DB: sadoco
+      POSTGRES_USER: saydoco
+      POSTGRES_PASSWORD: saydoco
+      POSTGRES_DB: saydoco
     ports:
       - "5432:5432"
