@@ -617,9 +617,9 @@ function renderCard(s: Slide, i: number, total: number): string {
         <span class="slide-card__n">${i + 1}</span>
         <select class="select slide-card__layout" data-layout>${layoutOptions(s.layout)}</select>
         <div class="slide-card__ops">
-          <button class="icon-btn" data-up title="${escapeHtml(t('common.moveUp'))}"${i === 0 ? ' disabled' : ''}>${icons.up}</button>
-          <button class="icon-btn" data-down title="${escapeHtml(t('common.moveDown'))}"${i === total - 1 ? ' disabled' : ''}>${icons.down}</button>
-          <button class="icon-btn" data-del title="${escapeHtml(t('lib.action.delete'))}">${icons.trash}</button>
+          <button class="icon-btn" data-up aria-label="${escapeHtml(t('common.moveUp'))}" title="${escapeHtml(t('common.moveUp'))}"${i === 0 ? ' disabled' : ''}>${icons.up}</button>
+          <button class="icon-btn" data-down aria-label="${escapeHtml(t('common.moveDown'))}" title="${escapeHtml(t('common.moveDown'))}"${i === total - 1 ? ' disabled' : ''}>${icons.down}</button>
+          <button class="icon-btn" data-del aria-label="${escapeHtml(t('lib.action.delete'))}" title="${escapeHtml(t('lib.action.delete'))}">${icons.trash}</button>
         </div>
       </div>
       <div class="slide-card__body">
@@ -718,7 +718,7 @@ function renderCompareItem(item: CompareItem): string {
         <select class="select" data-f="tone">${tones
           .map(([v, l]) => `<option value="${v}"${(item.tone ?? 'neutral') === v ? ' selected' : ''}>${l}</option>`)
           .join('')}</select>
-        <button class="icon-btn" data-del-sub title="${escapeHtml(t('lib.action.delete'))}">${icons.trash}</button>
+        <button class="icon-btn" data-del-sub aria-label="${escapeHtml(t('lib.action.delete'))}" title="${escapeHtml(t('lib.action.delete'))}">${icons.trash}</button>
       </div>
       <textarea class="form-input" data-f="points" rows="3" placeholder="${escapeHtml(t('ed.f.pointsPerLine'))}">${escapeHtml((item.points ?? []).join('\n'))}</textarea>
     </div>`
@@ -729,7 +729,7 @@ function renderStep(step: { label: string; text?: string }): string {
     <div class="f-sub" data-step>
       <div class="f-sub__head">
         <input class="form-input" data-f="label" value="${escapeHtml(step.label ?? '')}" placeholder="${escapeHtml(t('ed.f.stepLabel'))}">
-        <button class="icon-btn" data-del-sub title="${escapeHtml(t('lib.action.delete'))}">${icons.trash}</button>
+        <button class="icon-btn" data-del-sub aria-label="${escapeHtml(t('lib.action.delete'))}" title="${escapeHtml(t('lib.action.delete'))}">${icons.trash}</button>
       </div>
       <input class="form-input" data-f="text" value="${escapeHtml(step.text ?? '')}" placeholder="${escapeHtml(t('ed.f.stepText'))}">
     </div>`

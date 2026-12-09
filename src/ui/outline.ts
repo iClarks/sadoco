@@ -431,9 +431,9 @@ function renderRow(s: OutlineSlide): string {
           <select class="ol-row__layout" data-layout title="${escapeHtml(t('outline.pickLayout'))}">${layoutOptions(s.layout)}</select>
           <input class="ol-row__title" data-title value="${escapeHtml(s.title)}" placeholder="${escapeHtml(t('outline.rowTitle'))}">
           <div class="ol-row__ops">
-            <button class="icon-btn" data-up title="${escapeHtml(t('common.moveUp'))}">${icons.up}</button>
-            <button class="icon-btn" data-down title="${escapeHtml(t('common.moveDown'))}">${icons.down}</button>
-            <button class="icon-btn" data-del title="${escapeHtml(t('lib.action.delete'))}">${icons.trash}</button>
+            <button class="icon-btn" data-up aria-label="${escapeHtml(t('common.moveUp'))}" title="${escapeHtml(t('common.moveUp'))}">${icons.up}</button>
+            <button class="icon-btn" data-down aria-label="${escapeHtml(t('common.moveDown'))}" title="${escapeHtml(t('common.moveDown'))}">${icons.down}</button>
+            <button class="icon-btn" data-del aria-label="${escapeHtml(t('lib.action.delete'))}" title="${escapeHtml(t('lib.action.delete'))}">${icons.trash}</button>
           </div>
         </div>
         <input class="ol-row__brief" data-brief value="${escapeHtml(s.brief ?? '')}" placeholder="${escapeHtml(t('outline.rowBrief'))}">
@@ -469,11 +469,11 @@ function renderOverview(structure: Structure, title: string, groups: OvGroup[]):
         (g, i) => `
       <div class="ov-group" data-group="${i}">
         <div class="ov-group__head">
-          <button class="icon-btn ov-group__fold" data-fold title="${escapeHtml(t('outline.foldTitle'))}">${icons.down}</button>
+          <button class="icon-btn ov-group__fold" data-fold aria-label="${escapeHtml(t('outline.foldTitle'))}" title="${escapeHtml(t('outline.foldTitle'))}">${icons.down}</button>
           <span class="ov-group__label">${escapeHtml(g.label)}</span>
           <span class="ov-group__count">${g.slides.length} ${t('unit.pages')}</span>
           <button class="btn btn--ghost btn--sm ov-group__goto" data-goto="${i}">${icons.edit} ${t('outline.goEdit')}</button>
-          ${g.kind === 'part' ? `<button class="icon-btn ov-group__del" data-del-group title="${escapeHtml(t('outline.delPart'))}">${icons.trash}</button>` : ''}
+          ${g.kind === 'part' ? `<button class="icon-btn ov-group__del" data-del-group aria-label="${escapeHtml(t('outline.delPart'))}" title="${escapeHtml(t('outline.delPart'))}">${icons.trash}</button>` : ''}
         </div>
         <div class="ov-group__body">
           <ol class="outline__list" data-list>${g.slides.map(renderRow).join('')}</ol>

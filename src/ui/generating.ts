@@ -6,6 +6,7 @@ import { MATERIAL_MAX_CHARS } from '../llm/prompt'
 import { prepareOptions, sanitizeIntent } from '../llm/intent'
 import { mountSlidePreview } from '../render/preview'
 import { saveDeck } from '../store/db'
+import { openKeySheet } from './keySheet'
 import { navigate } from '../router'
 import { toast } from '../lib/toast'
 import { escapeHtml } from '../lib/markdown'
@@ -55,7 +56,7 @@ export function generateAndPlay(
   el.innerHTML = `
     <div class="gen card gen--film">
       <h2>${t('gen.title')}</h2>
-      <p data-progress>${t('gen.subtitle').replace('{topic}', escapeHtml(trimmed)).replace('{n}', String(total))}</p>
+      <p data-progress aria-live="polite">${t('gen.subtitle').replace('{topic}', escapeHtml(trimmed)).replace('{n}', String(total))}</p>
       <div class="gen-film" data-film>
         ${outline.slides
           .map(
@@ -240,8 +241,7 @@ export function quickGenerateAndPlay(topic: string, opts: GenerateOptions): void
   const settings = loadSettings()
   if (!isConfigured(settings)) {
     savePendingGen({ mode: 'quick', topic: trimmed, opts })
-    toast(t('err.noKey'))
-    navigate('#/settings')
+    openKeySheet(() => quickGenerateAndPlay(trimmed, opts))
     return
   }
   const model = activeConfig(settings).model
@@ -252,7 +252,7 @@ export function quickGenerateAndPlay(topic: string, opts: GenerateOptions): void
   el.innerHTML = `
     <div class="gen card gen--film">
       <h2>${t('gen.title')}</h2>
-      <p data-progress>${t('gen.quickNote').replace('{topic}', escapeHtml(trimmed))}</p>
+      <p data-progress aria-live="polite">${t('gen.quickNote').replace('{topic}', escapeHtml(trimmed))}</p>
       <div class="gen-film" data-film></div>
       <div data-err hidden></div>
       <div class="gen__actions" data-actions>

@@ -81,7 +81,7 @@ export function openStylePicker(
               const sw = customSwatch(st.theme)
               return `<div class="stylepick__slot">
                 <button type="button" class="stylepick__item" data-custom="${st.id}" style="${cardStyle(sw)}">${cardInner(sw, st.name)}</button>
-                <button type="button" class="stylepick__del" data-del="${st.id}" title="${t('style.delete')}">${icons.trash}</button>
+                <button type="button" class="stylepick__del" data-del="${st.id}" aria-label="${t('style.delete')}" title="${t('style.delete')}">${icons.trash}</button>
               </div>`
             })
             .join('')}

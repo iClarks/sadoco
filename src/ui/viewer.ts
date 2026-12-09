@@ -22,6 +22,7 @@ import { abstractBg, abstractBgWith } from '../images/abstract'
 import { applyCustomTheme, customAbstractPalette, isLightCustom } from '../render/customTheme'
 import { fitSlide } from '../render/fit'
 import { escapeHtml } from '../lib/markdown'
+import { readingHtml } from './readView'
 import { renderSlideInner } from '../render/layouts'
 import type { Deck, Slide, ThemeName } from '../types'
 
@@ -65,29 +66,38 @@ export function renderViewer(view: HTMLElement, id: string, shareData?: string):
         <button class="btn btn--sm viewer__back" data-back><span class="viewer__back-icon" aria-hidden="true">${icons.back}</span><span class="viewer__back-label">${t('common.back')}</span></button>
         <div class="viewer__title" data-title></div>
         <span class="viewer__timer" data-timer title="${t('viewer.timerTitle')}">${icons.clock}<b>00:00</b></span>
-        <button class="btn btn--sm viewer__more" type="button" data-more aria-expanded="false" aria-controls="viewer-tools" title="${t('viewer.more')}">⋯</button>
-        <div class="viewer__tools" id="viewer-tools" data-tools>
-          <button class="btn btn--sm" data-step title="${t('viewer.stepMode')}">${icons.steps}</button>
-          <button class="btn btn--sm" data-narrate title="${t('viewer.narrate')}">${icons.speaker}</button>
-          <button class="btn btn--sm" data-rehearse title="${t('reh.button')}">${icons.stopwatch}</button>
-          <button class="btn btn--sm" data-notes title="${t('viewer.notes')}">${icons.note}</button>
-          <button class="btn btn--sm" data-notes-gen title="${t('viewer.genNotes')}">${icons.mic}</button>
-          <button class="btn btn--sm" data-presenter title="${t('viewer.presenter')}">${icons.presenter}</button>
-          <button class="btn btn--sm" data-overview title="${t('viewer.overview')}">${icons.grid}</button>
-          <button class="btn btn--sm" data-rewrite title="${t('rw.button')}" hidden>${icons.sparkles}</button>
-          <button class="btn btn--sm" data-refine title="${t('refine.button')}" hidden>${icons.wand}</button>
-          <button class="btn btn--sm" data-gedit title="${t('ge.button')}" hidden>${icons.deckMagic}</button>
-          <button class="btn btn--sm" data-edit title="${t('viewer.editDeck')}" hidden>${icons.edit} ${t('lib.action.edit')}</button>
-          <button class="btn btn--sm" data-print title="${t('viewer.print')}">${icons.print}</button>
-          <button class="btn btn--sm" data-export title="${t('viewer.exportHtml')}">${icons.download}</button>
-          <button class="btn btn--sm" data-pptx title="${t('viewer.exportPptx')}">${icons.pptx}</button>
-          <button class="btn btn--sm" data-style title="${t('style.button')}">${icons.palette}</button>
-          <button class="btn btn--sm" data-share title="${t('share.button')}">${icons.share}</button>
-          <button class="btn btn--sm" data-full title="${t('viewer.fullscreen')}">${icons.expand}</button>
-          <button class="btn btn--sm" data-help title="${t('viewer.shortcuts')}">${icons.keyboard}</button>
-          <button class="btn btn--primary btn--sm" data-save-shared hidden>${icons.save} ${t('share.saveCopy')}</button>
-          <button class="btn btn--primary btn--sm" data-make-own hidden>${icons.sparkles} ${t('share.makeOwn')}</button>
-        </div>
+      </div>
+      <div class="viewer__dock" data-dock>
+        <button class="btn btn--sm" type="button" data-prev>${t('viewer.prev')}</button>
+        <button class="btn btn--sm" type="button" data-next>${t('viewer.next')}</button>
+        <button class="btn btn--sm" type="button" data-notes>${icons.note}<span>${t('viewer.notesShort')}</span></button>
+        <button class="btn btn--sm" type="button" data-read-toggle hidden>${t('viewer.seeSlides')}</button>
+        <button class="btn btn--sm viewer__more" type="button" data-more aria-expanded="false" aria-controls="viewer-tools">${t('viewer.moreShort')}</button>
+      </div>
+      <div class="viewer__tools" id="viewer-tools" data-tools>
+        <button class="btn btn--primary btn--sm" type="button" data-save-shared hidden>${icons.save} ${t('share.saveCopy')}</button>
+        <button class="btn btn--primary btn--sm" type="button" data-make-own hidden>${icons.sparkles} ${t('share.makeOwn')}</button>
+        <p class="viewer__group">${t('viewer.group.play')}</p>
+        <button class="btn btn--sm" type="button" data-step>${icons.steps}<span>${t('viewer.stepMode')}</span></button>
+        <button class="btn btn--sm" type="button" data-narrate>${icons.speaker}<span>${t('viewer.narrate')}</span></button>
+        <button class="btn btn--sm" type="button" data-rehearse>${icons.stopwatch}<span>${t('reh.button')}</span></button>
+        <button class="btn btn--sm" type="button" data-presenter>${icons.presenter}<span>${t('viewer.presenter')}</span></button>
+        <button class="btn btn--sm" type="button" data-overview>${icons.grid}<span>${t('viewer.overview')}</span></button>
+        <button class="btn btn--sm" type="button" data-full>${icons.expand}<span>${t('viewer.fullscreen')}</span></button>
+        <button class="btn btn--sm" type="button" data-help>${icons.keyboard}<span>${t('viewer.shortcuts')}</span></button>
+        <button class="btn btn--sm" type="button" data-edit hidden>${icons.edit}<span>${t('lib.action.edit')}</span></button>
+        <p class="viewer__group">${t('viewer.group.ai')}</p>
+        <button class="btn btn--sm" type="button" data-notes-gen>${icons.mic}<span>${t('viewer.genNotes')}</span></button>
+        <button class="btn btn--sm" type="button" data-rewrite hidden>${icons.sparkles}<span>${t('rw.button')}</span></button>
+        <button class="btn btn--sm" type="button" data-refine hidden>${icons.wand}<span>${t('refine.button')}</span></button>
+        <button class="btn btn--sm" type="button" data-gedit hidden>${icons.deckMagic}<span>${t('ge.button')}</span></button>
+        <p class="viewer__group">${t('viewer.group.export')}</p>
+        <button class="btn btn--sm" type="button" data-print>${icons.print}<span>${t('viewer.print')}</span></button>
+        <button class="btn btn--sm" type="button" data-export>${icons.download}<span>${t('viewer.exportHtml')}</span></button>
+        <button class="btn btn--sm" type="button" data-pptx>${icons.pptx}<span>${t('viewer.exportPptx')}</span></button>
+        <p class="viewer__group">${t('viewer.group.share')}</p>
+        <button class="btn btn--sm" type="button" data-style>${icons.palette}<span>${t('style.button')}</span></button>
+        <button class="btn btn--sm" type="button" data-share>${icons.share}<span>${t('share.button')}</span></button>
       </div>
       <div class="viewer__notes" data-notes-panel hidden></div>
       <div class="rehearse-hud" data-rehearse-hud hidden>
@@ -108,6 +118,7 @@ export function renderViewer(view: HTMLElement, id: string, shareData?: string):
         </div>
       </div>
       <div class="viewer__mount" data-mount></div>
+      <div class="readview" data-read><div class="readview__scroll" data-read-body></div></div>
       <div class="rotate-hint" data-rotate-hint>
         <div class="rotate-hint__icon">${icons.rotate}</div>
         <div class="rotate-hint__copy">
@@ -170,11 +181,60 @@ export function renderViewer(view: HTMLElement, id: string, shareData?: string):
     }
   })
 
-  // Portrait phones offer a landscape banner. The deck stays usable either way.
-  view.querySelector('[data-rotate-dismiss]')!.addEventListener('click', () =>
-    viewerEl.classList.add('rotate-dismissed'),
-  )
+  // Portrait phones offer a landscape banner above the page-turn dock.
+  // One dismissal is remembered on this browser.
+  const ROTATE_KEY = 'ppt2html.rotateDismissed'
+  try {
+    if (localStorage.getItem(ROTATE_KEY) === '1') viewerEl.classList.add('rotate-dismissed')
+  } catch {
+    /* private mode */
+  }
+  view.querySelector('[data-rotate-dismiss]')!.addEventListener('click', () => {
+    viewerEl.classList.add('rotate-dismissed')
+    try {
+      localStorage.setItem(ROTATE_KEY, '1')
+    } catch {
+      /* private mode */
+    }
+  })
 
+  // Reading layout is portrait-only and never writes back onto the slide.
+  // "slide" is an explicit choice; the default on a portrait phone is reading.
+  const READ_KEY = 'ppt2html.readmode'
+  const portraitMq = window.matchMedia('(orientation: portrait) and (max-width: 759px)')
+  const readBody = view.querySelector<HTMLElement>('[data-read-body]')!
+  const readToggle = view.querySelector<HTMLButtonElement>('[data-read-toggle]')!
+  const paintRead = (index: number) => {
+    const slide = loadedDeck?.slides[index]
+    readBody.innerHTML = slide ? readingHtml(slide) : ''
+  }
+  const readChoice = (): string | null => {
+    try {
+      return localStorage.getItem(READ_KEY)
+    } catch {
+      return null
+    }
+  }
+  const applyReadMode = () => {
+    const on = portraitMq.matches && readChoice() !== 'slide'
+    viewerEl.classList.toggle('viewer--read', on)
+    readToggle.hidden = !portraitMq.matches
+    readToggle.textContent = on ? t('viewer.seeSlides') : t('viewer.seeRead')
+  }
+  applyReadMode()
+  portraitMq.addEventListener('change', applyReadMode)
+  readToggle.addEventListener('click', () => {
+    const next = viewerEl.classList.contains('viewer--read') ? 'slide' : 'read'
+    try {
+      localStorage.setItem(READ_KEY, next)
+    } catch {
+      /* private mode */
+    }
+    applyReadMode()
+  })
+
+  view.querySelector('[data-prev]')!.addEventListener('click', () => player?.prev())
+  view.querySelector('[data-next]')!.addEventListener('click', () => player?.next())
   view.querySelector('[data-back]')!.addEventListener('click', goBack)
   view.querySelector('[data-overview]')!.addEventListener('click', () => player?.toggleOverview())
   view.querySelector('[data-print]')!.addEventListener('click', () => window.print())
@@ -190,6 +250,8 @@ export function renderViewer(view: HTMLElement, id: string, shareData?: string):
     // and reflow every printed page. Flagging print-pdf switches that whole block
     // off so the player's own 1280×720 page layout applies; cleared afterprint.
     document.documentElement.classList.add('print-pdf')
+    // Print and PDF stay on the 16:9 canvas. Reading mode is display-only.
+    viewerEl.classList.remove('viewer--read')
     mount.querySelectorAll<HTMLElement>('.reveal .slides > section').forEach((sec) => {
       const prev = { display: sec.style.display, visibility: sec.style.visibility }
       sec.style.display = 'block'
@@ -199,7 +261,10 @@ export function renderViewer(view: HTMLElement, id: string, shareData?: string):
       sec.style.visibility = prev.visibility
     })
   }
-  const afterPrint = () => document.documentElement.classList.remove('print-pdf')
+  const afterPrint = () => {
+    document.documentElement.classList.remove('print-pdf')
+    applyReadMode()
+  }
   window.addEventListener('beforeprint', fitAllForPrint)
   window.addEventListener('afterprint', afterPrint)
 
@@ -563,6 +628,7 @@ export function renderViewer(view: HTMLElement, id: string, shareData?: string):
         }
         setNote(deck.slides[num - 1]?.note)
         presenter?.update(num)
+        paintRead(num - 1)
       })
 
       // In-player AI rewrite of the CURRENT page — the phone-sized editor.
@@ -591,6 +657,7 @@ export function renderViewer(view: HTMLElement, id: string, shareData?: string):
         }
         setNote(deck.slides[curNum - 1]?.note)
         presenter?.update(curNum)
+        paintRead(curNum - 1)
         if (persistable) void persistDeck(deck)
       }
       const rewriteBtn = view.querySelector<HTMLButtonElement>('[data-rewrite]')!
@@ -713,6 +780,7 @@ export function renderViewer(view: HTMLElement, id: string, shareData?: string):
     narrator?.stop()
     presenter?.close()
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+    portraitMq.removeEventListener('change', applyReadMode)
     player?.destroy()
   }
 }

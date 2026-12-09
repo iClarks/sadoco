@@ -192,6 +192,9 @@ export function renderLibrary(view: HTMLElement): () => void {
     for (const deck of decks) {
       const card = document.createElement('div')
       card.className = 'deck-card'
+      card.tabIndex = 0
+      card.setAttribute('role', 'link')
+      card.setAttribute('aria-label', deck.title)
       card.innerHTML = `
         <div class="thumb"></div>
         <div class="deck-card__body">
@@ -199,17 +202,25 @@ export function renderLibrary(view: HTMLElement): () => void {
           <div class="deck-card__meta">
             <span>${deck.slides.length} ${t('unit.pages')} · ${formatDate(deck.createdAt)}</span>
             <div class="deck-card__actions">
-              <button class="icon-btn" data-edit title="${t('lib.action.edit')}">${icons.edit}</button>
-              <button class="icon-btn" data-rename title="${t('lib.action.rename')}">${icons.rename}</button>
-              <button class="icon-btn" data-copy title="${t('lib.action.copy')}">${icons.copy}</button>
-              <button class="icon-btn" data-del title="${t('lib.action.delete')}">${icons.trash}</button>
+              <button class="icon-btn" data-edit aria-label="${t('lib.action.edit')}" title="${t('lib.action.edit')}">${icons.edit}</button>
+              <button class="icon-btn" data-rename aria-label="${t('lib.action.rename')}" title="${t('lib.action.rename')}">${icons.rename}</button>
+              <button class="icon-btn" data-copy aria-label="${t('lib.action.copy')}" title="${t('lib.action.copy')}">${icons.copy}</button>
+              <button class="icon-btn" data-del aria-label="${t('lib.action.delete')}" title="${t('lib.action.delete')}">${icons.trash}</button>
             </div>
           </div>
         </div>`
 
+      const openDeck = () => navigate(`#/play/${deck.id}`)
       card.addEventListener('click', (e) => {
         if ((e.target as HTMLElement).closest('.deck-card__actions')) return
-        navigate(`#/play/${deck.id}`)
+        openDeck()
+      })
+      card.addEventListener('keydown', (e) => {
+        if ((e.target as HTMLElement).closest('.deck-card__actions')) return
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          openDeck()
+        }
       })
       card.querySelector('[data-edit]')!.addEventListener('click', (e) => {
         e.stopPropagation()
