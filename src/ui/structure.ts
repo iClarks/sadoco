@@ -8,6 +8,7 @@ import { icons } from '../lib/icons'
 import { escapeHtml } from '../lib/markdown'
 import { liveTitles, renderLive } from '../lib/live'
 import { t } from '../i18n'
+import { MAX_PLANNED_SLIDES } from '../lib/duration'
 import { bumpEditCounter } from '../lib/editCounters'
 import type { DeckPurpose, GenerateOptions, Section, Structure, ThemeName } from '../types'
 
@@ -169,7 +170,7 @@ function renderSecRow(s: Section): string {
           <input class="ol-row__title" data-title value="${escapeHtml(s.title)}" placeholder="${escapeHtml(t('struct.partTitle'))}">
           <div class="sec-row__budget" title="${escapeHtml(t('struct.partPages'))}">
             <button class="sec-row__step" data-dec type="button" tabindex="-1">−</button>
-            <input class="sec-row__pages" type="number" min="1" max="15" data-pages value="${s.pages ?? 3}">
+            <input class="sec-row__pages" type="number" min="1" max="${MAX_PLANNED_SLIDES}" data-pages value="${s.pages ?? 3}">
             <button class="sec-row__step" data-inc type="button" tabindex="-1">+</button>
             <span class="sec-row__unit">${t('unit.pages')}</span>
             <span class="sec-row__time" data-time></span>
@@ -298,7 +299,7 @@ function wireEditor(
     } else if (btn.dataset.inc !== undefined || btn.dataset.dec !== undefined) {
       const input = row.querySelector<HTMLInputElement>('[data-pages]')
       if (input) {
-        const next = Math.min(15, Math.max(1, pagesOf(row) + (btn.dataset.inc !== undefined ? 1 : -1)))
+        const next = Math.min(MAX_PLANNED_SLIDES, Math.max(1, pagesOf(row) + (btn.dataset.inc !== undefined ? 1 : -1)))
         input.value = String(next)
         recalc()
       }
