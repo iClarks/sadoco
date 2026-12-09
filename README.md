@@ -21,11 +21,15 @@
 
 不登录也可以生成课件，结果留在这台浏览器的 IndexedDB。登录后，课件会同步到 Postgres 的表 `saydoco_accounts` / `saydoco_sessions` / `saydoco_decks`。容器启动时，若库里还是改名前的表、且新表还不存在，会 `ALTER TABLE ... RENAME` 原样改名，不删行。这些表不改旧 Next.js 应用的 `users`、`decks`、`otp_codes`。
 
-模型 API Key 仍然只存在浏览器里（BYOK），不会上传。短信登录没有启用：当前 Railway 项目没有配置短信。
+只保存在这台浏览器里的模型 Key 仍由浏览器直接调用（BYOK），不会上传。登录后也可以把 Claude 和 OpenAI 兼容接口的 Key 保存到账号：服务端用 AES-256-GCM 加密后写入 `saydoco_model_keys`，页面只看到尾号，调用由服务器代理，不占免费额度。短信登录没有启用：当前 Railway 项目没有配置短信。
 
-## 系统密钥已关闭
+## 免费 DeepSeek
 
-上游 GitHub Pages 构建可以把系统 DeepSeek key 和图库 key 打进前端包。公网站点不能这样做。生产构建**不读取**这些构建期变量，所以即使构建环境里有它们，也不会进客户端包。没有系统 key 时，必须在「设置」里填写自己的 key 才能生成。背景图默认走免 key 的 Openverse。
+没有自己的 Key 时，访客和已登录用户都走服务器上的默认 DeepSeek。Key 只从服务环境变量 `DEEPSEEK_API_KEY` 读取，生产构建不读取 `VITE_DEEPSEEK_API_KEY`，包里没有这把 Key。服务器只把它发给 `api.deepseek.com`。
+
+免费额度是每人每天 **100,000** token，输入、输出和思考 token 一起计算。一天从 **北京时间 0 点**（Asia/Shanghai）起算。未登录的人用 HttpOnly cookie `saydoco_vid` 区分（库里只存哈希）；已登录但没保存自己的 Key 的人按账号计。额度用尽时页面会说明，并提示登录后保存自己的 Key 即可取消限额。正在进行的最后一次请求可以略微超出，下一次会被拒绝。
+
+图库系统 key 仍然不打进客户端。背景图默认走免 key 的 Openverse。图像生成仍用用户自己的 Key，留在本机。
 
 ## 本地运行
 
@@ -54,8 +58,9 @@ npm start          # 用 $PORT（默认 8080）同时提供静态站和 /api
 | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
 | `NODE_ENV` | `production` |
 | `PGSSL` | 仅当连接串自己没有 `sslmode` 时才需要 |
+| `DEEPSEEK_API_KEY` | 只放在服务 `saydoco` 上。免费生成用的 DeepSeek key，不要加 `VITE_` 前缀，不要设到 `saydoco-v1` |
 
-容器启动时会确保上面三张表存在；改名前的旧表会先被原样改名。不需要单独的后端平台，也不需要把模型 key 配进服务。
+容器启动时会确保账号、课件、额度（`saydoco_quota`）和加密模型 Key（`saydoco_model_keys`）这几张表存在；改名前的旧表会先被原样改名。轮换 `AUTH_SECRET` 后，已保存的模型 Key 无法解密，需要用户重新保存。没有 `DEEPSEEK_API_KEY` 时免费生成关闭，仍可使用自己的 Key。
 
 ## 技术栈
 

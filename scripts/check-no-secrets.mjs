@@ -5,6 +5,7 @@ import path from 'node:path'
 
 const banned = [
   'VITE_DEEPSEEK_API_KEY',
+  'DEEPSEEK_API_KEY',
   'VITE_UNSPLASH_KEY',
   'VITE_PEXELS_KEY',
   'VITE_PIXABAY_KEY',

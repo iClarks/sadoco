@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 
-const require = createRequire(import.meta.url)
-const viteBin = require.resolve('vite/bin/vite.js')
+// Vite 8 does not export ./bin/vite.js, so require.resolve('vite/bin/vite.js') throws.
+const viteBin = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url))
 const node = process.execPath
 
 const apiArgs = []

@@ -14,6 +14,8 @@ import { renderAuth } from './ui/auth'
 import { bindDeckSync, syncNow } from './account/sync'
 import { logout, refreshSession } from './account/client'
 import { getSessionUser, onSession } from './account/session'
+import { refreshLlmAccess } from './llm/access'
+import { maybeAdoptFreeDefaults } from './llm/settings'
 import { t, getLang, toggleLang } from './i18n'
 
 // A new build waits for the user's go-ahead (registerType 'prompt' in
@@ -166,6 +168,7 @@ const handle = () => {
 }
 bindDeckSync()
 onSession(() => {
+  void refreshLlmAccess()
   if (current) renderAppbar(current)
 })
 window.addEventListener('hashchange', handle)
@@ -182,4 +185,7 @@ window.addEventListener('langchange', () => {
   }
 })
 handle()
-void refreshSession().then(() => syncNow())
+void refreshSession().then(() => {
+  void refreshLlmAccess().then(() => maybeAdoptFreeDefaults())
+  syncNow()
+})

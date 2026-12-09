@@ -2,7 +2,7 @@ import type { DeckSpec, GenerateOptions } from '../types'
 import { wholeDeckMaxTokens } from '../lib/duration'
 import { buildSystemPrompt, buildUserPrompt } from './prompt'
 import { extractJson } from './extractJson'
-import { activeConfig, effectiveApiKey, isConfigured, type LlmSettings, type ProviderConfig } from './settings'
+import { activeConfig, effectiveApiKey, isConfigured, modelRoute, type LlmSettings, type ProviderConfig } from './settings'
 import { t } from '../i18n'
 
 export interface GenerateHandlers {
@@ -61,6 +61,18 @@ export async function streamText(
   handlers: GenerateHandlers = {},
   maxTokens = MAX_TOKENS,
 ): Promise<string> {
+  const route = modelRoute(settings)
+  if (route !== 'direct') {
+    const extras = providerExtras(settings)
+    const res = await proxyFetch(settings, route, system, user, {
+      stream: true,
+      maxTokens,
+      json: !thinkingActive(extras),
+      signal: handlers.signal,
+    })
+    const extract = route === 'account' && settings.provider === 'anthropic' ? anthropicDelta : openaiDelta
+    return readSSE(res.body!, handlers, extract)
+  }
   const cfg = resolvedConfig(settings)
   const extras = providerExtras(settings)
   return settings.provider === 'anthropic'
@@ -197,9 +209,30 @@ export async function requestText(
   opts: { signal?: AbortSignal; maxTokens?: number; json?: boolean } = {},
 ): Promise<string> {
   requireKey(settings)
-  const cfg = resolvedConfig(settings)
+  const route = modelRoute(settings)
   const extras = providerExtras(settings)
   const maxTokens = opts.maxTokens ?? 1024
+  if (route !== 'direct') {
+    const res = await proxyFetch(settings, route, system, user, {
+      stream: false,
+      maxTokens,
+      json: (opts.json ?? true) && !thinkingActive(extras),
+      signal: opts.signal,
+      floor: settings.provider === 'openai' || route === 'default',
+    })
+    const data = (await res.json()) as {
+      content?: Array<{ type?: string; text?: string }>
+      choices?: Array<{ message?: { content?: string } }>
+    }
+    if (route === 'account' && settings.provider === 'anthropic') {
+      return (data.content ?? [])
+        .filter((b) => b.type === 'text' && typeof b.text === 'string')
+        .map((b) => b.text)
+        .join('')
+    }
+    return data.choices?.[0]?.message?.content ?? ''
+  }
+  const cfg = resolvedConfig(settings)
   return settings.provider === 'anthropic'
     ? requestAnthropic(cfg, system, user, maxTokens, opts.signal)
     : requestOpenAI(cfg, system, user, maxTokens, (opts.json ?? true) && !thinkingActive(extras), opts.signal, extras)
@@ -263,6 +296,80 @@ async function requestOpenAI(
 }
 
 /* ------------------------------ helpers ------------------------------ */
+
+function anthropicDelta(data: unknown): string {
+  const d = data as { type?: string; delta?: { type?: string; text?: string } }
+  if (d.type === 'content_block_delta' && d.delta?.type === 'text_delta') return d.delta.text ?? ''
+  return ''
+}
+
+function openaiDelta(data: unknown): string {
+  const d = data as { choices?: Array<{ delta?: { content?: string } }> }
+  const delta = d.choices?.[0]?.delta?.content
+  return typeof delta === 'string' ? delta : ''
+}
+
+async function proxyFetch(
+  settings: LlmSettings,
+  route: 'account' | 'default',
+  system: string,
+  user: string,
+  opts: { stream: boolean; maxTokens: number; json: boolean; signal?: AbortSignal; floor?: boolean },
+): Promise<Response> {
+  const extras = providerExtras(settings)
+  const cfg: ProviderConfig =
+    route === 'default'
+      ? { ...activeConfig(settings), baseUrl: 'https://api.deepseek.com', apiKey: '' }
+      : { ...activeConfig(settings), apiKey: '' }
+  const openai = route === 'default' || settings.provider === 'openai'
+  const limit = tokenLimit(cfg, opts.floor ? Math.max(opts.maxTokens, 2048) : opts.maxTokens)
+  const body: Record<string, unknown> = openai
+    ? {
+        route,
+        slot: 'openai',
+        stream: opts.stream,
+        model: cfg.model,
+        ...limit,
+        ...(opts.json ? { response_format: { type: 'json_object' } } : {}),
+        ...extras,
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user },
+        ],
+      }
+    : {
+        route: 'account',
+        slot: 'anthropic',
+        stream: opts.stream,
+        model: cfg.model,
+        max_tokens: opts.maxTokens,
+        system,
+        messages: [{ role: 'user', content: user }],
+      }
+  const res = await doFetch('/api/llm/chat', {
+    method: 'POST',
+    credentials: 'same-origin',
+    signal: opts.signal,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok || !res.body) throw await proxyHttpError(res)
+  return res
+}
+
+async function proxyHttpError(res: Response): Promise<Error> {
+  const text = await res.text().catch(() => '')
+  let code = ''
+  try {
+    const data = JSON.parse(text) as { error?: unknown }
+    if (typeof data.error === 'string') code = data.error
+  } catch {
+    /* fall through to the generic HTTP message */
+  }
+  if (code === 'quota_exceeded') return new Error(t('err.quotaExceeded'))
+  if (code === 'default_unavailable') return new Error(t('err.defaultUnavailable'))
+  return httpError(new Response(text, { status: res.status, statusText: res.statusText }))
+}
 
 function anthropicHeaders(cfg: ProviderConfig): Record<string, string> {
   return {

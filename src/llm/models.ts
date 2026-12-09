@@ -149,7 +149,7 @@ export const MODEL_NOTES: Record<string, string> = {
   'gpt-6-luna': '最快最省',
   // Gemini
   'gemini-4-hydrogen': '推荐',
-  // DeepSeek — no system key is provided; the tag must not claim otherwise.
+  // DeepSeek may be served by the site. The tag must not claim a key is in this bundle.
   'deepseek-flash': '推荐',
   // Others
   'qwen4-max': '推荐',

@@ -5,6 +5,9 @@ export const SESSION_COOKIE = 'saydoco_session'
 /** Previous cookie. Still accepted until it expires; a valid one is copied onto SESSION_COOKIE. */
 export const LEGACY_SESSION_COOKIE = 'sadoco_session'
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 30
+/** Anonymous daily-quota identity. HttpOnly, so page scripts cannot read or rotate it. */
+export const VISITOR_COOKIE = 'saydoco_vid'
+export const VISITOR_MAX_AGE = 60 * 60 * 24 * 400
 
 const buckets = new Map()
 

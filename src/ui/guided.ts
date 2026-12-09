@@ -1,11 +1,13 @@
 import { applyClarifications, prepareOptions, questionsForIntent, shouldAsk } from '../llm/intent'
+import { ensureLlmAccess, getLlmAccess, llmAccessReady } from '../llm/access'
 import {
   loadSettings,
   saveSettings,
   isConfigured,
   hasSystemKey,
   hasSystemImageKey,
-  systemKeyApplies,
+  freeDeepseekApplies,
+  maybeAdoptFreeDefaults,
   type LlmSettings,
   type Provider,
 } from '../llm/settings'
@@ -27,6 +29,11 @@ import type { ClarifyQuestion, Clarification, GenerateOptions } from '../types'
  *   3) hand off to the outline step
  */
 export function startGuidedGeneration(topic: string, opts: GenerateOptions): void {
+  if (!llmAccessReady()) {
+    void ensureLlmAccess().then(() => startGuidedGeneration(topic, opts))
+    return
+  }
+  maybeAdoptFreeDefaults()
   const trimmed = topic.trim()
   if (!trimmed) {
     toast(t('err.noTopic'))
@@ -68,7 +75,7 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
       <div class="clarify__head">
         <h2>${t('guided.pickModel')}</h2>
         <p>${t('guided.pickModelSub').replace('{topic}', escapeHtml(trimmed))}</p>
-        ${hasSystemKey ? `<p class="clarify__hint">${t('guided.systemKeyHint')}</p>` : ''}
+        ${getLlmAccess().defaultDeepseek ? `<p class="clarify__hint">${t('guided.freeHint')}</p>` : hasSystemKey ? `<p class="clarify__hint">${t('guided.systemKeyHint')}</p>` : ''}
       </div>
       <div class="modelpick">
         <div class="modelpick__row">
@@ -129,8 +136,9 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
     const paint = () => {
       const cfg = draft[draft.provider]
       const ownKey = cfg.apiKey.trim().length > 0
-      const ready = isConfigured(draft) // own key, or system DeepSeek fallback
-      const systemCovers = ready && !ownKey
+      const ready = isConfigured(draft)
+      const systemCovers = freeDeepseekApplies(draft)
+      const accountCovers = ready && !ownKey && !systemCovers
       segBtns.forEach((b) => b.classList.toggle('active', b.dataset.provider === draft.provider))
 
       // Thinking-mode toggle only applies to DeepSeek V4 endpoints.
@@ -152,7 +160,9 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
       noteEl.textContent = ready
         ? systemCovers
           ? t('guided.willUseSystem').replace('{model}', cfg.model)
-          : t('guided.willUse').replace('{host}', hostOf(cfg.baseUrl)).replace('{model}', cfg.model)
+          : accountCovers
+            ? t('guided.willUseAccount').replace('{model}', cfg.model)
+            : t('guided.willUse').replace('{host}', hostOf(cfg.baseUrl)).replace('{model}', cfg.model)
         : t('guided.warnNoKey')
       noteEl.classList.toggle('modelpick__note--warn', !ready)
       goBtn.disabled = !ready
@@ -259,7 +269,7 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
   // questions — forcing a provider/model screen on someone who never
   // configured anything is the flow's biggest first-step drop-off. The
   // questions screen's ← back button still reaches the model step.
-  if (systemKeyApplies(initial) && !initial[initial.provider].apiKey.trim()) {
+  if (freeDeepseekApplies(loadSettings())) {
     goQuestions()
   } else {
     showModel()

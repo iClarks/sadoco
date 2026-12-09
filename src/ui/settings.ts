@@ -1,12 +1,12 @@
+import { ensureLlmAccess, getLlmAccess, refreshLlmAccess } from '../llm/access'
+import { clearAccountModelKey, saveAccountModelKey } from '../account/client'
 import {
   loadSettings,
   saveSettings,
   isConfigured,
   DEFAULT_SETTINGS,
-  hasSystemKey,
   hasSystemImageKey,
-  SYSTEM_DEEPSEEK,
-  systemKeyApplies,
+  freeDeepseekApplies,
   type LlmSettings,
   type Provider,
 } from '../llm/settings'
@@ -55,11 +55,7 @@ export function renderSettings(view: HTMLElement): () => void {
     <div class="section-head"><h2>${t('nav.settings')}</h2></div>
     <div class="form">
       ${pendingBlock}
-      ${
-        hasSystemKey
-          ? `<div class="notice notice--ok">${t('settings.systemNotice').replace('{model}', escapeHtml(SYSTEM_DEEPSEEK.model))}</div>`
-          : ''
-      }
+      <div class="notice notice--ok" data-free-notice hidden></div>
       <div class="form-group">
         <label>${t('settings.presets')}</label>
         <div class="chips" data-presets>
@@ -86,6 +82,7 @@ export function renderSettings(view: HTMLElement): () => void {
         <label>${t('settings.apiKey')}</label>
         <input class="form-input" data-key type="password" placeholder="${escapeHtml(t('settings.apiKeyPlaceholder'))}" autocomplete="off">
         <div class="hint" data-key-hint>${t('settings.apiKeyHint')}</div>
+        <div data-account-slot></div>
       </div>
 
       <div class="form-group">
@@ -227,6 +224,8 @@ export function renderSettings(view: HTMLElement): () => void {
     brandLogoEl.value = state.branding.logo ?? ''
     updateLogoPreview()
     updateKeyHint()
+    paintAccount()
+    paintFree()
     rebuildModels()
   }
 
@@ -252,11 +251,68 @@ export function renderSettings(view: HTMLElement): () => void {
     }
   }
 
-  // When the system DeepSeek fallback covers this endpoint, the key is optional.
+  const freeNoticeEl = view.querySelector<HTMLElement>('[data-free-notice]')!
+  const accountSlotEl = view.querySelector<HTMLElement>('[data-account-slot]')!
+
+  const paintFree = () => {
+    const access = getLlmAccess()
+    if (!access.defaultDeepseek) {
+      freeNoticeEl.hidden = true
+      return
+    }
+    freeNoticeEl.hidden = false
+    const quota = access.quota
+      ? t('settings.quotaLeft')
+          .replace('{remaining}', access.quota.remaining.toLocaleString())
+          .replace('{limit}', access.quota.limit.toLocaleString())
+      : ''
+    freeNoticeEl.textContent = `${t('settings.freeNotice')} ${quota}`.trim()
+  }
+
+  const paintAccount = () => {
+    const access = getLlmAccess()
+    if (!access.authenticated) {
+      accountSlotEl.innerHTML = `<p class="hint">${escapeHtml(t('settings.loginToSave'))} <a href="#/login">${escapeHtml(t('nav.login'))}</a></p>`
+      return
+    }
+    const saved = access.saved[state.provider]
+    accountSlotEl.innerHTML = `
+      <label class="switch" style="margin-top:10px"><input type="checkbox" data-save-account checked><span>${escapeHtml(t('settings.saveAccount'))}</span></label>
+      ${
+        saved
+          ? `<p class="hint">${escapeHtml(t('settings.accountSaved').replace('{last4}', saved.last4))}</p>
+             <button type="button" class="btn btn--ghost btn--sm" data-clear-account>${escapeHtml(t('settings.removeAccountKey'))}</button>`
+          : ''
+      }`
+    accountSlotEl.querySelector('[data-clear-account]')?.addEventListener('click', () => {
+      void clearAccountModelKey(state.provider)
+        .then(() => refreshLlmAccess())
+        .then(() => {
+          paintAccount()
+          updateKeyHint()
+          paintFree()
+          toast(t('settings.accountRemoved'))
+        })
+        .catch(() => toast(t('settings.accountSaveFailed')))
+    })
+  }
+
+  // Free DeepSeek makes the key optional. A key saved on the account stays masked.
   const updateKeyHint = () => {
-    const covered = systemKeyApplies(state) && !state[state.provider].apiKey.trim()
-    keyEl.placeholder = covered ? t('settings.keyOptional') : t('settings.apiKeyPlaceholder')
-    keyHintEl.textContent = covered ? t('settings.keyCovered') : DEFAULT_KEY_HINT
+    const saved = getLlmAccess().saved[state.provider]
+    const covered = freeDeepseekApplies(state)
+    if (covered) {
+      keyEl.placeholder = t('settings.keyOptional')
+      keyHintEl.textContent = t('settings.keyCovered')
+      return
+    }
+    if (saved && !state[state.provider].apiKey.trim()) {
+      keyEl.placeholder = t('settings.accountPlaceholder').replace('{last4}', saved.last4)
+      keyHintEl.textContent = t('settings.accountSaved').replace('{last4}', saved.last4)
+      return
+    }
+    keyEl.placeholder = t('settings.apiKeyPlaceholder')
+    keyHintEl.textContent = DEFAULT_KEY_HINT
   }
 
   segBtns.forEach((b) =>
@@ -354,8 +410,32 @@ export function renderSettings(view: HTMLElement): () => void {
   }
 
   view.querySelector('[data-save]')!.addEventListener('click', () => {
-    persist()
-    toast(t('settings.saved'))
+    void (async () => {
+      const saveToAccount = view.querySelector<HTMLInputElement>('[data-save-account]')?.checked === true
+      persist()
+      const access = getLlmAccess()
+      if (saveToAccount && access.authenticated) {
+        const cfg = state[state.provider]
+        const saved = access.saved[state.provider]
+        if (cfg.apiKey.trim() || saved) {
+          try {
+            await saveAccountModelKey(state.provider, {
+              apiKey: cfg.apiKey.trim(),
+              baseUrl: cfg.baseUrl.trim(),
+              model: cfg.model.trim(),
+            })
+            await refreshLlmAccess()
+            paintAccount()
+            updateKeyHint()
+            paintFree()
+          } catch {
+            toast(t('settings.accountSaveFailed'))
+            return
+          }
+        }
+      }
+      toast(t('settings.saved'))
+    })()
   })
 
   view.querySelector('[data-pending-go]')?.addEventListener('click', () => {
@@ -394,6 +474,11 @@ export function renderSettings(view: HTMLElement): () => void {
   })
 
   paint()
+  void ensureLlmAccess().then(() => {
+    paintFree()
+    paintAccount()
+    updateKeyHint()
+  })
   // Arriving from a blocked generation lands the API key field under the
   // toast and the tab bar on a short phone. Bring it into the open band.
   if (pending && !state[state.provider].apiKey.trim()) {
