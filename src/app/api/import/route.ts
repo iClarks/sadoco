@@ -10,7 +10,7 @@ import { JSON_LIMIT, readLimitedBytes } from "@/lib/http-body";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { usePostgres, withTx } from "@/lib/db";
 import { auth } from "@/auth";
-import { CREATED_DECKS_COOKIE, appendCreatedDeck, cookieValue } from "@/lib/created-decks";
+import { CREATED_DECKS_COOKIE, appendCreatedDeck, createdDeckTokenFromHeader } from "@/lib/created-decks";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -101,7 +101,7 @@ export async function POST(req: Request) {
       res.cookies.set({
         name: CREATED_DECKS_COOKIE,
         value: appendCreatedDeck(
-          cookieValue(req.headers.get("cookie"), CREATED_DECKS_COOKIE),
+          createdDeckTokenFromHeader(req.headers.get("cookie"), process.env.AUTH_SECRET),
           deck.id,
           process.env.AUTH_SECRET,
         ),

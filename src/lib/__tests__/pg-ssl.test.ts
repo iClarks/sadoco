@@ -3,7 +3,7 @@ import { resolvePgSsl } from "../pg-ssl.mjs";
 
 describe("resolvePgSsl", () => {
   it("未配置时不强制 TLS", () => {
-    expect(resolvePgSsl({ DATABASE_URL: "postgresql://localhost/sadoco" })).toBeUndefined();
+    expect(resolvePgSsl({ DATABASE_URL: "postgresql://localhost/saydoco" })).toBeUndefined();
     expect(resolvePgSsl({})).toBeUndefined();
   });
 
@@ -17,7 +17,7 @@ describe("resolvePgSsl", () => {
   it("连接串已声明 sslmode 时交给 pg，不再叠一层", () => {
     expect(
       resolvePgSsl({
-        DATABASE_URL: "postgresql://localhost/sadoco?sslmode=require",
+        DATABASE_URL: "postgresql://localhost/saydoco?sslmode=require",
         PGSSL: "require",
       }),
     ).toBeUndefined();

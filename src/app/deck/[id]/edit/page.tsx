@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { canEditDeck } from "@/lib/deck-access";
-import { CREATED_DECKS_COOKIE, openCreatedDecks } from "@/lib/created-decks";
+import { CREATED_DECKS_COOKIE, LEGACY_CREATED_DECKS_COOKIE, mergedCreatedDeckIds } from "@/lib/created-decks";
 import { getDeckRecord } from "@/lib/deck-store";
 import { listTemplates } from "@/templates/registry";
 import { SlideRenderer } from "@/renderer/SlideRenderer";
@@ -18,8 +18,9 @@ export default async function EditPage({ params }: { params: Promise<{ id: strin
   const [session, rec, jar] = await Promise.all([auth(), getDeckRecord(id), cookies()]);
   if (!rec) notFound();
   if (!session?.user?.id) redirect(`/login?next=/deck/${id}/edit`);
-  const creatorCookieOwnsDeck = openCreatedDecks(
+  const creatorCookieOwnsDeck = mergedCreatedDeckIds(
     jar.get(CREATED_DECKS_COOKIE)?.value,
+    jar.get(LEGACY_CREATED_DECKS_COOKIE)?.value,
     process.env.AUTH_SECRET,
   ).includes(id);
   if (!canEditDeck({ userId: session.user.id, ownerId: rec.ownerId, creatorCookieOwnsDeck })) {

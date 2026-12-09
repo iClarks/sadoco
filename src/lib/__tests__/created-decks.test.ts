@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { appendCreatedDeck, openCreatedDecks, sealCreatedDecks } from "../created-decks";
+import {
+  CREATED_DECKS_COOKIE,
+  LEGACY_CREATED_DECKS_COOKIE,
+  appendCreatedDeck,
+  createdDeckIdsFromRequest,
+  createdDeckTokenFromHeader,
+  mergedCreatedDeckIds,
+  openCreatedDecks,
+  sealCreatedDecks,
+} from "../created-decks";
 
 const SECRET = "claim-secret";
 
@@ -24,5 +33,25 @@ describe("创建者 cookie", () => {
     expect(ids).not.toContain("deck_0");
     token = appendCreatedDeck(token, "deck_new", SECRET);
     expect(openCreatedDecks(token, SECRET).filter((id) => id === "deck_new")).toHaveLength(1);
+  });
+
+  it("仍认改名前的创建者 cookie，并在写下新 cookie 时带上那些 id", () => {
+    expect(CREATED_DECKS_COOKIE).toBe("saydoco_created");
+    expect(LEGACY_CREATED_DECKS_COOKIE).toBe("sadoco_created");
+    const legacy = sealCreatedDecks(["deck_old"], SECRET);
+    const header = `${LEGACY_CREATED_DECKS_COOKIE}=${legacy}`;
+    const prev = process.env.AUTH_SECRET;
+    process.env.AUTH_SECRET = SECRET;
+    try {
+      const req = new Request("http://localhost/api/decks", { headers: { cookie: header } });
+      expect(createdDeckIdsFromRequest(req)).toEqual(["deck_old"]);
+    } finally {
+      if (prev === undefined) delete process.env.AUTH_SECRET;
+      else process.env.AUTH_SECRET = prev;
+    }
+
+    const next = appendCreatedDeck(createdDeckTokenFromHeader(header, SECRET), "deck_new", SECRET);
+    expect(openCreatedDecks(next, SECRET)).toEqual(["deck_old", "deck_new"]);
+    expect(mergedCreatedDeckIds(next, legacy, SECRET)).toEqual(["deck_old", "deck_new"]);
   });
 });

@@ -1,21 +1,21 @@
 # 本地开发用 PostgreSQL：docker compose -f docker-compose.dev.yml up -d
-# 然后：DATABASE_URL=postgresql://sadoco:sadoco@localhost:5432/sadoco npm run db:init
+# 然后：DATABASE_URL=postgresql://saydoco:saydoco@localhost:5432/saydoco npm run db:init
 services:
   db:
     image: postgres:16
     environment:
-      POSTGRES_USER: sadoco
-      POSTGRES_PASSWORD: sadoco
-      POSTGRES_DB: sadoco
+      POSTGRES_USER: saydoco
+      POSTGRES_PASSWORD: saydoco
+      POSTGRES_DB: saydoco
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sadoco -d sadoco"]
+      test: ["CMD-SHELL", "pg_isready -U saydoco -d saydoco"]
       interval: 2s
       timeout: 3s
       retries: 15
     ports:
       - "5432:5432"
     volumes:
-      - sadoco_pg:/var/lib/postgresql/data
+      - saydoco_pg:/var/lib/postgresql/data
 
 volumes:
-  sadoco_pg:
+  saydoco_pg:

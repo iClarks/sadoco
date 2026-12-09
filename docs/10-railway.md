@@ -1,6 +1,6 @@
 # 10 · Railway 部署一页手册
 
-把 SaDoCo 最快地部署成一个**可公网访问的原型**。Railway = 容器 PaaS：连接 Git 仓库，它按本仓库的
+把 SayDoCo 最快地部署成一个**可公网访问的原型**。Railway = 容器 PaaS：连接 Git 仓库，它按本仓库的
 `Dockerfile` 构建镜像、托管运行，并能一键挂一个 PostgreSQL。配合 `.env.example`（权威变量样例）与
 `docs/09-deployment.md`（完整上线清单）阅读。
 
@@ -21,13 +21,13 @@
 
 ## 1. 前置
 
-- 一个 GitHub 账号（仓库 `iClarks/sadoco`）+ 一个 [Railway](https://railway.app) 账号。
+- 一个 GitHub 账号（仓库 `iClarks/saydoco`）+ 一个 [Railway](https://railway.app) 账号。
 - ⚠️ **先轮换任何曾以明文出现/共享过的密钥**（如此前对话里贴过的 DeepSeek / GemAPI Key）——
   泄漏过的 Key 视为已失效，去对应控制台重新生成，只把新值填进 Railway 变量，**绝不提交进仓库**。
 
 ## 2. 步骤（约 10 分钟）
 
-1. **建项目**：Railway → New Project → Deploy from GitHub repo → 选 `iClarks/sadoco`，
+1. **建项目**：Railway → New Project → Deploy from GitHub repo → 选 `iClarks/saydoco`，
    分支用默认分支 `claude/prd-code-implementation-1obd5h`（本仓库没有 `main`）。它会读到 `railway.json` + `Dockerfile` 自动开始构建。
 2. **加数据库**：项目里 → New → Database → **Add PostgreSQL**（同项目，默认服务名 `Postgres`）。
 3. **⭐ 把 `DATABASE_URL` 接到 app 服务**：选 **app 服务**（不是 Postgres）→ **Variables** → New Variable →

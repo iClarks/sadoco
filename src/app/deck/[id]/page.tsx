@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { canEditDeck, viewerCanSeeAnswers } from "@/lib/deck-access";
-import { CREATED_DECKS_COOKIE, openCreatedDecks } from "@/lib/created-decks";
+import { CREATED_DECKS_COOKIE, LEGACY_CREATED_DECKS_COOKIE, mergedCreatedDeckIds } from "@/lib/created-decks";
 import { getDeckRecord } from "@/lib/deck-store";
 import { ThemedSurface } from "@/renderer/ThemedSurface";
 import { SlideRenderer } from "@/renderer/SlideRenderer";
@@ -44,8 +44,9 @@ export default async function DeckPage({ params }: { params: Promise<{ id: strin
   const canEdit = canEditDeck({
     userId: uid,
     ownerId: rec.ownerId,
-    creatorCookieOwnsDeck: openCreatedDecks(
+    creatorCookieOwnsDeck: mergedCreatedDeckIds(
       jar.get(CREATED_DECKS_COOKIE)?.value,
+      jar.get(LEGACY_CREATED_DECKS_COOKIE)?.value,
       process.env.AUTH_SECRET,
     ).includes(deck.id),
   });
