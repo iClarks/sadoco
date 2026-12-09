@@ -1,14 +1,17 @@
 import { generateStructure } from '../llm/outline'
 import { intentFromEditor, prepareOptions } from '../llm/intent'
-import { loadSettings, isConfigured } from '../llm/settings'
+import { reallocateStructure, structureFromUserParts } from '../llm/readiness'
+import { activeConfig, isConfigured, loadSettings } from '../llm/settings'
 import { startPageOutline } from './outline'
+import { renderBatchPlan } from './batchView'
 import { navigate } from '../router'
 import { toast } from '../lib/toast'
 import { icons } from '../lib/icons'
 import { escapeHtml } from '../lib/markdown'
 import { liveTitles, renderLive } from '../lib/live'
 import { t } from '../i18n'
-import { MAX_PLANNED_SLIDES } from '../lib/duration'
+import { allocateByWeight, MAX_PLANNED_SLIDES, rebalanceMinutes } from '../lib/duration'
+import { batchesForSections, pagesPerBatch } from '../lib/batchPlan'
 import { bumpEditCounter } from '../lib/editCounters'
 import type { DeckPurpose, GenerateOptions, Section, Structure, ThemeName } from '../types'
 
@@ -93,14 +96,11 @@ export function startStructure(topic: string, opts: GenerateOptions): void {
   let rich = opts.richContent ?? true
 
   const showEditor = (structure: Structure) => {
-    body.innerHTML = renderEditor(structure, rich)
+    body.innerHTML = renderEditor(structure, rich, liveOpts.durationMinutes, liveOpts.readiness)
     wireEditor(body, minutes, {
       onCancel: close,
       onRegen: () => {
         rich = body.querySelector<HTMLInputElement>('[data-rich]')?.checked ?? rich
-        // Re-plan on top of the user's current edits (not from scratch), with
-        // an optional adjustment instruction.
-        const instruction = body.querySelector<HTMLInputElement>('[data-adjust]')?.value.trim() || undefined
         const base = collectStructure(body, trimmed)
         liveOpts = {
           ...liveOpts,
@@ -108,6 +108,12 @@ export function startStructure(topic: string, opts: GenerateOptions): void {
           intent: intentFromEditor(liveOpts.intent, base),
           richContent: rich,
         }
+        // C and D keep the user's wording. Regen only re-fits time and pages.
+        if (liveOpts.readiness === 'C' || liveOpts.readiness === 'D') {
+          showEditor(reallocateStructure(base, liveOpts))
+          return
+        }
+        const instruction = body.querySelector<HTMLInputElement>('[data-adjust]')?.value.trim() || undefined
         controller = new AbortController()
         run(base.sections.length ? base : undefined, instruction)
       },
@@ -138,6 +144,14 @@ export function startStructure(topic: string, opts: GenerateOptions): void {
   }
 
   const run = (base?: Structure, instruction?: string) => {
+    const preserve = liveOpts.readiness === 'C' || liveOpts.readiness === 'D'
+    if (preserve && !instruction) {
+      const local = base ? reallocateStructure(base, liveOpts) : structureFromUserParts(trimmed, liveOpts)
+      if (local) {
+        showEditor(withConfirmedPlan(local, liveOpts))
+        return
+      }
+    }
     showLoading()
     const liveEl = body.querySelector<HTMLElement>('[data-live]')!
     generateStructure(
@@ -149,7 +163,7 @@ export function startStructure(topic: string, opts: GenerateOptions): void {
       instruction,
     )
       .then((structure) => {
-        if (!controller.signal.aborted) showEditor(structure)
+        if (!controller.signal.aborted) showEditor(withConfirmedPlan(structure, liveOpts))
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) showError(err instanceof Error ? err.message : String(err))
@@ -161,19 +175,29 @@ export function startStructure(topic: string, opts: GenerateOptions): void {
 
 /* ------------------------------ rendering ------------------------------ */
 
-function renderSecRow(s: Section): string {
+function renderSecRow(s: Section, share?: number): string {
+  const minutes =
+    share && share > 0
+      ? `<label class="sec-row__budget" title="${escapeHtml(t('struct.partMinutes'))}">
+          <input class="sec-row__pages sec-row__minutes" type="number" min="0" max="${share}" data-minutes value="${s.minutes ?? 0}" aria-label="${escapeHtml(t('struct.partMinutes'))}">
+          <span class="sec-row__unit">${t('unit.min')}</span>
+        </label>`
+      : ''
   return `
-    <li class="ol-row sec-row" data-row data-fam="structure">
+    <li class="ol-row sec-row" data-row data-fam="structure" data-source="${escapeHtml(s.source ?? '').replace(/\n/g, '&#10;')}">
       <div class="ol-row__index" data-index></div>
       <div class="ol-row__content">
         <div class="ol-row__top">
           <input class="ol-row__title" data-title value="${escapeHtml(s.title)}" placeholder="${escapeHtml(t('struct.partTitle'))}">
-          <div class="sec-row__budget" title="${escapeHtml(t('struct.partPages'))}">
-            <button class="sec-row__step" data-dec type="button" tabindex="-1">−</button>
-            <input class="sec-row__pages" type="number" min="1" max="${MAX_PLANNED_SLIDES}" data-pages value="${s.pages ?? 3}">
-            <button class="sec-row__step" data-inc type="button" tabindex="-1">+</button>
-            <span class="sec-row__unit">${t('unit.pages')}</span>
-            <span class="sec-row__time" data-time></span>
+          <div class="sec-row__budgets">
+            <div class="sec-row__budget" title="${escapeHtml(t('struct.partPages'))}">
+              <button class="sec-row__step" data-dec type="button" tabindex="-1">−</button>
+              <input class="sec-row__pages" type="number" min="1" max="${MAX_PLANNED_SLIDES}" data-pages value="${s.pages ?? 3}">
+              <button class="sec-row__step" data-inc type="button" tabindex="-1">+</button>
+              <span class="sec-row__unit">${t('unit.pages')}</span>
+              ${share && share > 0 ? '' : `<span class="sec-row__time" data-time></span>`}
+            </div>
+            ${minutes}
           </div>
           <div class="ol-row__ops">
             <button class="icon-btn" data-up aria-label="${escapeHtml(t('common.moveUp'))}" title="${escapeHtml(t('common.moveUp'))}">${icons.up}</button>
@@ -186,7 +210,27 @@ function renderSecRow(s: Section): string {
     </li>`
 }
 
-function renderEditor(structure: Structure, rich: boolean): string {
+function withConfirmedPlan(structure: Structure, opts: GenerateOptions): Structure {
+  const plan = opts.contentPlan
+  if (!plan) return structure
+  return {
+    ...structure,
+    title: plan.title || structure.title,
+    understanding: plan.mainContent || structure.understanding,
+    purpose: opts.intent?.purpose ?? structure.purpose,
+    audience: plan.audience,
+    outcome: plan.outcome,
+    mustInclude: plan.mustInclude,
+    avoid: plan.avoid,
+  }
+}
+
+function renderEditor(
+  structure: Structure,
+  rich: boolean,
+  share: number | undefined,
+  level: GenerateOptions['readiness'],
+): string {
   const themeChips = THEME_LABELS.map(
     (o) =>
       `<button type="button" class="chip${o.value === structure.theme ? ' active' : ''}" data-theme="${o.value}">${t(o.key)}</button>`,
@@ -196,7 +240,9 @@ function renderEditor(structure: Structure, rich: boolean): string {
     <div class="outline__head">
       <h2>${t('struct.headPre')}<span data-count>${structure.sections.length}</span>${t('struct.headPost')}</h2>
       <p>${t('struct.headSub')}</p>
-      <div class="outline__total">${t('struct.totalPre')}<b data-total-pages>–</b>${t('struct.totalMid')}<b data-total-time>–</b>${t('struct.totalPost')}</div>
+      <div class="outline__total">${t('struct.totalPre')}<b data-total-pages>–</b>${t('struct.totalMid')}<b data-total-time>–</b>${share ? t('struct.shareLocked') : t('struct.totalPost')}</div>
+      ${level ? `<p class="plan-level"><b>${escapeHtml(t(`ready.${level}`))}</b> ${escapeHtml(t(`ready.${level}.do`))}</p>` : ''}
+      ${share ? '' : `<p class="plan-level">${t('struct.autoTime')}</p>`}
     </div>
     <div class="understand">
       <label>${t('struct.understandLabel')}</label>
@@ -233,13 +279,14 @@ function renderEditor(structure: Structure, rich: boolean): string {
       <label class="switch"><input type="checkbox" data-rich${rich ? ' checked' : ''}><span>${t('struct.richLabel')}</span></label>
     </div>
     <ol class="outline__list" data-list>
-      ${structure.sections.map(renderSecRow).join('')}
+      ${structure.sections.map((s) => renderSecRow(s, share)).join('')}
     </ol>
     <button class="btn btn--ghost btn--sm outline__add" data-add>${icons.plus} ${t('struct.addPart')}</button>
-    <div class="adjust"><input class="input adjust__input" data-adjust placeholder="${escapeHtml(t('struct.adjustPlaceholder'))}"></div>
+    <div data-batches></div>
+    ${level === 'C' || level === 'D' ? '' : `<div class="adjust"><input class="input adjust__input" data-adjust placeholder="${escapeHtml(t('struct.adjustPlaceholder'))}"></div>`}
     <div class="outline__actions">
       <button class="btn btn--ghost" data-cancel>${t('common.cancel')}</button>
-      <button class="btn btn--ghost" data-regen>${icons.refresh} ${t('struct.regen')}</button>
+      <button class="btn btn--ghost" data-regen>${icons.refresh} ${t(level === 'C' || level === 'D' ? 'struct.reallocate' : 'struct.regen')}</button>
       <button class="btn btn--primary" data-go>${t('struct.next')}</button>
     </div>`
 }
@@ -256,17 +303,40 @@ function wireEditor(
   const totalPagesEl = body.querySelector<HTMLElement>('[data-total-pages]')
   const totalTimeEl = body.querySelector<HTMLElement>('[data-total-time]')
 
+  const rowsOf = () => Array.from(list.querySelectorAll<HTMLElement>('[data-row]'))
   const pagesOf = (row: HTMLElement): number => {
     const v = Number(row.querySelector<HTMLInputElement>('[data-pages]')?.value)
     return Number.isFinite(v) && v > 0 ? Math.round(v) : 1
   }
+  const minutesOf = (row: HTMLElement): number => {
+    const v = Number(row.querySelector<HTMLInputElement>('[data-minutes]')?.value)
+    return Number.isFinite(v) && v > 0 ? Math.round(v) : 0
+  }
+  const writeMinutes = (next: number[]) => {
+    rowsOf().forEach((row, i) => {
+      const input = row.querySelector<HTMLInputElement>('[data-minutes]')
+      if (input) input.value = String(next[i] ?? 0)
+    })
+  }
+  // Keep the part minutes summing to the share duration the user chose.
+  // Page edits do not come through here.
+  const fitToShare = () => {
+    if (!minutes || minutes <= 0) return
+    const rows = rowsOf()
+    if (!rows.length) return
+    const values = rows.map(minutesOf)
+    const sum = values.reduce((a, b) => a + b, 0)
+    if (sum === minutes) return
+    writeMinutes(allocateByWeight(values.map((v) => (v > 0 ? v : 1)), minutes))
+  }
 
-  // Refresh numbering, per-part time labels, and the overall total.
+  // Refresh numbering, the batch plan, and the overall total.
   const recalc = () => {
-    const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-row]'))
+    const rows = rowsOf()
     const contentSum = rows.reduce((sum, r) => sum + pagesOf(r), 0)
     const totalPages = contentSum + 2 // + cover + end
     const perPage = minutes && totalPages > 0 ? minutes / totalPages : 1.3
+    const minuteSum = rows.reduce((sum, r) => sum + minutesOf(r), 0)
     rows.forEach((row, i) => {
       const idx = row.querySelector<HTMLElement>('[data-index]')
       if (idx) idx.textContent = String(i + 1)
@@ -279,7 +349,25 @@ function wireEditor(
     })
     if (countEl) countEl.textContent = String(rows.length)
     if (totalPagesEl) totalPagesEl.textContent = String(totalPages)
-    if (totalTimeEl) totalTimeEl.textContent = `${Math.max(1, Math.round(totalPages * perPage))} ${t('unit.min')}`
+    if (totalTimeEl) {
+      totalTimeEl.textContent = minutes
+        ? `${minuteSum} ${t('unit.min')}`
+        : `${Math.max(1, Math.round(totalPages * perPage))} ${t('unit.min')}`
+    }
+    const host = body.querySelector<HTMLElement>('[data-batches]')
+    if (host) {
+      const cfg = activeConfig(loadSettings())
+      const per = pagesPerBatch(cfg.model, cfg.baseUrl)
+      const batches = batchesForSections(
+        rows.map((row) => ({
+          title: row.querySelector<HTMLInputElement>('[data-title]')?.value.trim() || t('batch.untitled'),
+          brief: row.querySelector<HTMLInputElement>('[data-brief]')?.value.trim() || undefined,
+          pages: pagesOf(row),
+        })),
+        per,
+      )
+      host.innerHTML = renderBatchPlan(batches, per)
+    }
   }
 
   list.addEventListener('click', (e) => {
@@ -295,6 +383,7 @@ function wireEditor(
       recalc()
     } else if (btn.dataset.del !== undefined) {
       row.remove()
+      fitToShare()
       recalc()
     } else if (btn.dataset.inc !== undefined || btn.dataset.dec !== undefined) {
       const input = row.querySelector<HTMLInputElement>('[data-pages]')
@@ -309,9 +398,24 @@ function wireEditor(
   list.addEventListener('input', (e) => {
     if ((e.target as HTMLElement).matches('[data-pages]')) recalc()
   })
+  list.addEventListener('change', (e) => {
+    const input = e.target as HTMLElement
+    if (!input.matches('[data-minutes]') || !minutes) return
+    const rows = rowsOf()
+    const row = input.closest<HTMLElement>('[data-row]')
+    const idx = row ? rows.indexOf(row) : -1
+    if (idx < 0) return
+    writeMinutes(rebalanceMinutes(rows.map(minutesOf), idx, Number((input as HTMLInputElement).value), minutes))
+    recalc()
+  })
 
   body.querySelector('[data-add]')!.addEventListener('click', () => {
-    list.insertAdjacentHTML('beforeend', renderSecRow({ title: '', brief: '', pages: 3 }))
+    list.insertAdjacentHTML('beforeend', renderSecRow({ title: '', brief: '', pages: 3, minutes: 0 }, minutes))
+    if (minutes && minutes > 0) {
+      const rows = rowsOf()
+      const even = Math.max(0, Math.round(minutes / rows.length))
+      writeMinutes(rebalanceMinutes(rows.map(minutesOf), rows.length - 1, even, minutes))
+    }
     recalc()
   })
 
@@ -333,7 +437,10 @@ function wireEditor(
 
   body.querySelector('[data-cancel]')!.addEventListener('click', h.onCancel)
   body.querySelector('[data-regen]')!.addEventListener('click', h.onRegen)
-  body.querySelector('[data-go]')!.addEventListener('click', h.onNext)
+  body.querySelector('[data-go]')!.addEventListener('click', () => {
+    fitToShare()
+    h.onNext()
+  })
 
   recalc()
 }
@@ -356,7 +463,18 @@ function collectStructure(body: HTMLElement, topic: string): Structure {
     const brief = row.querySelector<HTMLInputElement>('[data-brief]')?.value.trim() || undefined
     const pagesRaw = Number(row.querySelector<HTMLInputElement>('[data-pages]')?.value)
     const pages = Number.isFinite(pagesRaw) && pagesRaw > 0 ? Math.round(pagesRaw) : 3
-    if (ttl || brief) sections.push({ title: ttl || (brief as string), brief: ttl ? brief : undefined, pages })
+    const minutesEl = row.querySelector<HTMLInputElement>('[data-minutes]')
+    const partMinutes = minutesEl ? Math.max(0, Math.round(Number(minutesEl.value) || 0)) : undefined
+    const source = row.dataset.source?.trim() || undefined
+    if (ttl || brief) {
+      sections.push({
+        title: ttl || (brief as string),
+        brief: ttl ? brief : undefined,
+        pages,
+        ...(minutesEl ? { minutes: partMinutes } : {}),
+        ...(source ? { source } : {}),
+      })
+    }
   })
 
   return { understanding, purpose, audience, outcome, mustInclude, avoid, title, subtitle, theme, sections }
@@ -381,6 +499,7 @@ function structureFieldsChanged(before: Structure, after: Structure): boolean {
   if ((before.understanding ?? '') !== (after.understanding ?? '')) return true
   if (!sameList(before.mustInclude, after.mustInclude)) return true
   if (!sameList(before.avoid, after.avoid)) return true
-  const sig = (sections: Section[]) => sections.map((s) => `${s.title}\u0001${s.brief ?? ''}\u0001${s.pages ?? ''}`).join('\n')
+  const sig = (sections: Section[]) =>
+    sections.map((s) => `${s.title}\u0001${s.brief ?? ''}\u0001${s.pages ?? ''}\u0001${s.minutes ?? ''}`).join('\n')
   return sig(before.sections) !== sig(after.sections)
 }

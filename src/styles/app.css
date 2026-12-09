@@ -796,9 +796,27 @@ html:has(.ed-actions) { scroll-padding-bottom: calc(var(--tab-h) + 76px); }
 .sec-row__step:hover { background: var(--surface-hover); }
 .sec-row__unit { font-size: 13px; color: var(--text-dim); }
 .sec-row__time { font-size: 12.5px; color: var(--text-dim); white-space: nowrap; margin-left: 2px; }
+.sec-row__budgets { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sec-row__minutes { width: 52px; }
+
+.plan-level { margin: 8px 0 0; font-size: 13px; color: var(--text-muted); }
+.plan-form { display: flex; flex-direction: column; gap: 10px; }
+.plan-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 650; color: var(--text-strong); }
+.plan-field .input { font-weight: 450; }
+.batch-plan {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.batch-plan h3 { margin: 0 0 4px; font-size: 14px; color: var(--text-strong); }
+.batch-plan p { margin: 0 0 8px; color: var(--text-muted); font-size: 13px; }
+.batch-plan ol { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.batch-plan__note { margin: 8px 0 0; }
 
 @media (max-width: 560px) {
-  .sec-row__budget { order: 4; margin-left: 36px; }
+  .sec-row__budgets { order: 4; margin-left: 36px; }
 }
 
 .outline__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
@@ -835,7 +853,7 @@ html:has(.ed-actions) { scroll-padding-bottom: calc(var(--tab-h) + 76px); }
 }
 
 .ol-row__content { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
-.ol-row__top { display: flex; align-items: center; gap: 10px; }
+.ol-row__top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
 .ol-row__layout {
   flex: none;

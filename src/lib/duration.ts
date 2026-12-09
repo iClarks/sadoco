@@ -1,4 +1,9 @@
+import type { Section } from '../types'
 import { getLang, t } from '../i18n'
+
+/** Most parts a deck will plan. A longer user outline is kept up to this
+ *  count; anything past it is folded into the last part instead of dropped. */
+export const MAX_PARTS = 32
 
 // Estimate a slide count from an intended talk length. Teaching decks run at
 // roughly one slide per ~1.3 minutes.
@@ -71,4 +76,119 @@ export function durationOptions(): DurationOption[] {
       label: durationLabel(m, lang),
     })),
   ]
+}
+
+/**
+ * Split `budget` across weights so the integers sum to `budget`.
+ * A zero weight receives nothing while any positive weight remains.
+ * `skip` (used when one part's minutes are locked) is left at 0.
+ */
+function distribute(weights: number[], budget: number, skip = -1): number[] {
+  const n = weights.length
+  const alloc = Array(n).fill(0)
+  const total = Math.max(0, Math.round(budget))
+  if (!n || total <= 0) return alloc
+  const open: number[] = []
+  for (let i = 0; i < n; i++) if (i !== skip) open.push(i)
+  if (!open.length) return alloc
+  const safe = open.map((i) => Math.max(0, weights[i] || 0))
+  const sum = safe.reduce((a, b) => a + b, 0)
+  if (sum <= 0) {
+    const base = Math.floor(total / open.length)
+    let left = total - base * open.length
+    open.forEach((i, k) => {
+      alloc[i] = base + (k < left ? 1 : 0)
+    })
+    return alloc
+  }
+  const exact = safe.map((w) => (total * w) / sum)
+  const floors = exact.map((x) => Math.floor(x))
+  let left = total - floors.reduce((a, b) => a + b, 0)
+  const order = exact
+    .map((x, k) => ({ k, frac: x - Math.floor(x) }))
+    .sort((a, b) => b.frac - a.frac || a.k - b.k)
+  const extra = new Set<number>()
+  for (const item of order) {
+    if (left <= 0) break
+    extra.add(item.k)
+    left--
+  }
+  open.forEach((i, k) => {
+    alloc[i] = floors[k] + (extra.has(k) ? 1 : 0)
+  })
+  return alloc
+}
+
+/** Integer shares that sum exactly to `budget`. */
+export function allocateByWeight(weights: number[], budget: number): number[] {
+  return distribute(weights, budget, -1)
+}
+
+/**
+ * Put `nextValue` on `index` and spread the rest of `total` across the other
+ * parts, keeping their relative sizes. The result sums to `total`.
+ */
+export function rebalanceMinutes(current: number[], index: number, nextValue: number, total: number): number[] {
+  const n = current.length
+  if (!n) return []
+  const share = Math.max(0, Math.round(total))
+  const want = Math.max(0, Math.min(share, Math.round(Number.isFinite(nextValue) ? nextValue : 0)))
+  const weights = current.map((v) => (Number.isFinite(v) && v > 0 ? v : 0))
+  const rest = distribute(weights, share - want, index)
+  rest[index] = want
+  return rest
+}
+
+/** Historical page split: each part ≥1, sum equals `budget` when that is possible. */
+function allocatePages(weights: number[], budget: number): number[] {
+  const n = weights.length
+  if (!n) return []
+  const wsum = weights.reduce((a, b) => a + b, 0) || n
+  const alloc = weights.map((w) => Math.max(1, Math.round((budget * w) / wsum)))
+  let cur = alloc.reduce((a, b) => a + b, 0)
+  while (cur > budget) {
+    let mi = -1
+    for (let i = 0; i < n; i++) if (alloc[i] > 1 && (mi < 0 || alloc[i] > alloc[mi])) mi = i
+    if (mi < 0) break
+    alloc[mi]--
+    cur--
+  }
+  while (cur < budget) {
+    let mi = 0
+    for (let i = 1; i < n; i++) if (alloc[i] > alloc[mi]) mi = i
+    alloc[mi]++
+    cur++
+  }
+  return alloc
+}
+
+/**
+ * Page counts use the existing 1.3 min/page estimate. When the user chose a
+ * share duration, part minutes are a separate allocation that sums to it.
+ * Changing pages later does not recalculate those minutes.
+ */
+export function assignPartBudgets(
+  sections: Section[],
+  weights: number[],
+  opts: { slideCount?: number; durationMinutes?: number },
+): Section[] {
+  if (!sections.length) return []
+  const w = sections.map((_, i) => (weights[i] && weights[i] > 0 ? weights[i] : 1))
+  const target =
+    opts.slideCount && opts.slideCount > 0
+      ? opts.slideCount
+      : opts.durationMinutes
+        ? slidesForMinutes(opts.durationMinutes)
+        : 10
+  const budget = Math.max(sections.length * 2, target - 2)
+  const alloc = allocatePages(w, budget)
+  const mins =
+    opts.durationMinutes && opts.durationMinutes > 0
+      ? allocateByWeight(w, Math.round(opts.durationMinutes))
+      : undefined
+  return sections.map((s, i) => {
+    const next: Section = { ...s, pages: Math.max(2, alloc[i] ?? 2) }
+    if (mins) next.minutes = mins[i] ?? 0
+    return next
+  })
 }

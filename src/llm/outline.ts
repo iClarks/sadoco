@@ -23,9 +23,11 @@ import {
   structureUserPrompt,
 } from './planPrompt'
 import { PURPOSES, adoptModelIntent, fallbackSections, pinMustInclude, restatement, sectionsLookGeneric } from './intent'
-import { MAX_PLANNED_SLIDES, partPageLimit, slidesForMinutes } from '../lib/duration'
+import { assignPartBudgets, MAX_PARTS, MAX_PLANNED_SLIDES, partPageLimit } from '../lib/duration'
 import { deckIsCjk } from '../lib/lang'
 import { sliceMaterial, SLICE_THRESHOLD } from '../lib/materialSlice'
+
+export { splitOutlineSegments } from '../lib/batchPlan'
 
 const LAYOUT_SET = new Set<string>(LAYOUTS)
 const THEME_SET = new Set<string>(THEMES)
@@ -92,29 +94,6 @@ export async function generateStructure(
   return normalizeStructure(raw, topic, opts)
 }
 
-/** Distribute `budget` pages across parts by weight, each ≥1, summing exactly. */
-function allocatePages(weights: number[], budget: number): number[] {
-  const n = weights.length
-  if (!n) return []
-  const wsum = weights.reduce((a, b) => a + b, 0) || n
-  const alloc = weights.map((w) => Math.max(1, Math.round((budget * w) / wsum)))
-  let cur = alloc.reduce((a, b) => a + b, 0)
-  while (cur > budget) {
-    let mi = -1
-    for (let i = 0; i < n; i++) if (alloc[i] > 1 && (mi < 0 || alloc[i] > alloc[mi])) mi = i
-    if (mi < 0) break
-    alloc[mi]--
-    cur--
-  }
-  while (cur < budget) {
-    let mi = 0
-    for (let i = 1; i < n; i++) if (alloc[i] > alloc[mi]) mi = i
-    alloc[mi]++
-    cur++
-  }
-  return alloc
-}
-
 function readModelIntent(raw: Record<string, unknown>): Partial<DeckIntent> {
   const purposeRaw = asStr(raw.purpose)
   const purpose = (PURPOSES as readonly string[]).includes(purposeRaw) ? (purposeRaw as DeckPurpose) : undefined
@@ -140,15 +119,25 @@ export function normalizeStructure(raw: unknown, topic: string, opts: GenerateOp
 
   const sections: Section[] = []
   const weights: number[] = []
+  const overflow: string[] = []
   for (const item of rawSecs) {
     const s = asObj(item)
     const title = asStr(s.title)
     const brief = asStr(s.brief) || undefined
     if (!title && !brief) continue
+    const label = title || (brief as string)
+    if (sections.length >= MAX_PARTS) {
+      overflow.push(label)
+      continue
+    }
     const p = typeof s.pages === 'number' && s.pages > 0 ? Math.round(s.pages) : 0
     weights.push(p || 1)
-    sections.push({ title: title || (brief as string), brief: title ? brief : undefined })
-    if (sections.length >= 8) break
+    sections.push({ title: label, brief: title ? brief : undefined })
+  }
+  if (overflow.length && sections.length) {
+    const last = sections[sections.length - 1]
+    const note = `还包括：${overflow.join('、')}`
+    last.brief = last.brief ? `${last.brief}；${note}` : note
   }
   if (!sections.length || sectionsLookGeneric(sections)) {
     sections.length = 0
@@ -159,17 +148,15 @@ export function normalizeStructure(raw: unknown, topic: string, opts: GenerateOp
     }
   }
   const pinned = pinMustInclude(sections, intent, zh)
-  sections.splice(0, sections.length, ...pinned)
-
-  // Allocate a page budget per part (reserving cover + end). Each part ≥2 pages.
-  const target = opts.slideCount ?? (opts.durationMinutes ? slidesForMinutes(opts.durationMinutes) : 10)
-  const budget = Math.max(sections.length * 2, target - 2)
-  const alloc = allocatePages(weights, budget)
-  sections.forEach((s, i) => (s.pages = Math.max(2, alloc[i] ?? 2)))
+  const budgeted = assignPartBudgets(
+    pinned,
+    pinned.map((_, i) => weights[i] ?? 1),
+    opts,
+  )
 
   const title = asStr(o.title) || topic.slice(0, 40)
   return {
-    understanding: restatement(intent, topic, asStr(o.understanding) || undefined, zh),
+    understanding: restatement(intent, topic, asStr(o.understanding) || opts.contentPlan?.mainContent, zh),
     purpose: intent.purpose,
     audience: intent.audience,
     outcome: intent.outcome,
@@ -178,7 +165,7 @@ export function normalizeStructure(raw: unknown, topic: string, opts: GenerateOp
     title,
     subtitle: asStr(o.subtitle) || undefined,
     theme: coerceTheme(o.theme, opts.theme),
-    sections,
+    sections: budgeted,
   }
 }
 
@@ -284,28 +271,6 @@ function normalizeOutline(raw: unknown, topic: string, themeHint?: ThemeName): O
 // per-segment retry without redoing finished pages, and enable live per-slide
 // previews while streaming.
 
-/** Split outline slides into generation segments: a new segment starts at each
-    section divider (the cover rides with the first chunk); oversized segments
-    are chunked so a single call never nears provider output caps. */
-export function splitOutlineSegments(outline: Outline): OutlineSlide[][] {
-  const MAX = 8
-  const segs: OutlineSlide[][] = []
-  let cur: OutlineSlide[] = []
-  for (const s of outline.slides) {
-    if (s.layout === 'section' && cur.length) {
-      segs.push(cur)
-      cur = []
-    }
-    cur.push(s)
-    if (cur.length >= MAX) {
-      segs.push(cur)
-      cur = []
-    }
-  }
-  if (cur.length) segs.push(cur)
-  return segs
-}
-
 /**
  * Incremental parser: the complete top-level objects inside `"slides": [ … ` of
  * a (possibly still-streaming) JSON text. Lets the UI reveal each page as soon
@@ -371,6 +336,8 @@ export async function generateSegmentSlides(
   priorTitles: string[],
   settings: LlmSettings,
   handlers: GenerateHandlers = {},
+  /** Output-token budget for this batch. Defaults to the historical 16k. */
+  maxTokens?: number,
 ): Promise<Array<Record<string, unknown>>> {
   const seg = segments[segIndex]
   const segQuery = seg.map((s) => `${s.title} ${s.brief ?? ''}`).join(' ')
@@ -383,7 +350,7 @@ export async function generateSegmentSlides(
     priorTitles,
   )
 
-  const raw = await genJson(() => streamText(SEGMENT_SYSTEM, user, settings, handlers))
+  const raw = await genJson(() => streamText(SEGMENT_SYSTEM, user, settings, handlers, maxTokens))
   const o = asObj(raw)
   const rawSlides = (Array.isArray(o.slides) ? o.slides : []).map(asObj)
 

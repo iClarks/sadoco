@@ -5,10 +5,13 @@ import { prepareOptions } from '../llm/intent.ts'
 import { assembleOutline, normalizeStructure } from '../llm/outline.ts'
 import type { OutlineSlide } from '../types.ts'
 import {
+  allocateByWeight,
   DURATION_MINUTES,
   durationLabel,
   durationOptions,
+  MAX_PARTS,
   partPageLimit,
+  rebalanceMinutes,
   slidesForMinutes,
   wholeDeckMaxTokens,
   WHOLE_DECK_TOKEN_FLOOR,
@@ -126,6 +129,67 @@ describe('a longer choice survives planning', () => {
     assert.equal(partPageLimit(18), 18)
     assert.equal(partPageLimit(30), 30)
     assert.equal(partPageLimit(200), 92)
+  })
+})
+
+describe('part minutes stay on the chosen share duration', () => {
+  it('sums part minutes to the share duration without changing page estimates', () => {
+    const raw = {
+      title: '入职',
+      sections: Array.from({ length: 5 }, (_, i) => ({ title: `部分${i + 1}`, brief: `要点${i + 1}` })),
+    }
+    const structure = normalizeStructure(raw, '入职培训', {
+      durationMinutes: 120,
+      slideCount: slidesForMinutes(120),
+    })
+    assert.equal(
+      structure.sections.reduce((sum, s) => sum + (s.minutes ?? 0), 0),
+      120,
+    )
+    assert.equal(
+      structure.sections.reduce((sum, s) => sum + (s.pages ?? 0), 0),
+      90,
+    )
+  })
+
+  it('keeps every section of a long outline up to the part cap, and folds the tail', () => {
+    const raw = {
+      title: '长课',
+      sections: Array.from({ length: 10 }, (_, i) => ({ title: `条目${i + 1}`, brief: `内容${i + 1}` })),
+    }
+    const ten = normalizeStructure(raw, '两小时分享', {
+      durationMinutes: 120,
+      slideCount: slidesForMinutes(120),
+    })
+    assert.equal(ten.sections.length, 10)
+    assert.equal(ten.sections[0].title, '条目1')
+    assert.equal(ten.sections[9].title, '条目10')
+    assert.equal(
+      ten.sections.reduce((sum, s) => sum + (s.minutes ?? 0), 0),
+      120,
+    )
+
+    const long = {
+      title: '更长',
+      sections: Array.from({ length: MAX_PARTS + 2 }, (_, i) => ({ title: `条目${i + 1}`, brief: '原文' })),
+    }
+    const capped = normalizeStructure(long, '提纲很长', { durationMinutes: 120, slideCount: 92 })
+    assert.equal(capped.sections.length, MAX_PARTS)
+    assert.equal(capped.sections[0].title, '条目1')
+    assert.match(capped.sections[MAX_PARTS - 1].brief ?? '', new RegExp(`条目${MAX_PARTS + 1}`))
+    assert.match(capped.sections[MAX_PARTS - 1].brief ?? '', new RegExp(`条目${MAX_PARTS + 2}`))
+    assert.equal(
+      capped.sections.reduce((sum, s) => sum + (s.minutes ?? 0), 0),
+      120,
+    )
+  })
+
+  it('rebalance keeps one edited part and still sums to the share duration', () => {
+    assert.equal(allocateByWeight([1, 1, 1, 1, 1], 120).reduce((a, b) => a + b, 0), 120)
+    const next = rebalanceMinutes([24, 24, 24, 24, 24], 0, 40, 120)
+    assert.equal(next[0], 40)
+    assert.equal(next.reduce((a, b) => a + b, 0), 120)
+    assert.equal(next.length, 5)
   })
 })
 
