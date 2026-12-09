@@ -10,7 +10,7 @@ describe("deckRequestBypassesCache", () => {
 
   it("匿名的预览和播放可以缓存，带会话 cookie 则不缓存", () => {
     expect(deckRequestBypassesCache("/deck/deck_abc", null)).toBe(false);
-    expect(deckRequestBypassesCache("/deck/deck_abc/play", "sadoco_created=1")).toBe(false);
+    expect(deckRequestBypassesCache("/deck/deck_abc/play", "saydoco_created=1")).toBe(false);
     const session = "__Secure-authjs.session-token=abc";
     expect(deckRequestBypassesCache("/deck/deck_abc", session)).toBe(true);
     expect(deckRequestBypassesCache("/deck/deck_abc/play/", session)).toBe(true);

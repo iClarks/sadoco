@@ -5,7 +5,9 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-export const CREATED_DECKS_COOKIE = "sadoco_created";
+export const CREATED_DECKS_COOKIE = "saydoco_created";
+/** 改名前的创建者 cookie。过期之前仍然认。 */
+export const LEGACY_CREATED_DECKS_COOKIE = "sadoco_created";
 const MAX_IDS = 40;
 
 function sign(secret: string, payload: string): string {
@@ -49,6 +51,33 @@ export function appendCreatedDeck(token: string | undefined, deckId: string, sec
   return sealCreatedDecks(ids.slice(-MAX_IDS), secret);
 }
 
+/** 两枚 cookie 里的课件 id。当前 cookie 的名单排在后面，截断时优先保住较新的。 */
+export function mergedCreatedDeckIds(
+  current: string | undefined,
+  legacy: string | undefined,
+  secret: string | undefined,
+): string[] {
+  const ids = openCreatedDecks(legacy, secret);
+  const seen = new Set(ids);
+  for (const id of openCreatedDecks(current, secret)) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    ids.push(id);
+  }
+  return ids;
+}
+
+/** 把两枚 cookie 合成一个 token，新写下的 cookie 仍带着旧名单。 */
+export function createdDeckTokenFromHeader(header: string | null, secret: string): string | undefined {
+  const ids = mergedCreatedDeckIds(
+    cookieValue(header, CREATED_DECKS_COOKIE),
+    cookieValue(header, LEGACY_CREATED_DECKS_COOKIE),
+    secret,
+  );
+  if (!ids.length) return undefined;
+  return sealCreatedDecks(ids, secret);
+}
+
 export function cookieValue(header: string | null, name: string): string | undefined {
   if (!header) return undefined;
   for (const part of header.split(";")) {
@@ -60,8 +89,10 @@ export function cookieValue(header: string | null, name: string): string | undef
 }
 
 export function createdDeckIdsFromRequest(req: Request): string[] {
-  return openCreatedDecks(
-    cookieValue(req.headers.get("cookie"), CREATED_DECKS_COOKIE),
+  const header = req.headers.get("cookie");
+  return mergedCreatedDeckIds(
+    cookieValue(header, CREATED_DECKS_COOKIE),
+    cookieValue(header, LEGACY_CREATED_DECKS_COOKIE),
     process.env.AUTH_SECRET,
   );
 }

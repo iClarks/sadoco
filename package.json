@@ -1,8 +1,8 @@
 {
-  "name": "sadoco",
+  "name": "saydoco",
   "version": "0.1.0",
   "private": true,
-  "description": "SaDoCo · AI 原生智能课件平台",
+  "description": "SayDoCo · AI 原生智能课件平台",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

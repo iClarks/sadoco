@@ -1,4 +1,4 @@
--- SaDoCo · 初始 schema（PostgreSQL）。幂等，可重复执行。
+-- SayDoCo · 初始 schema（PostgreSQL）。幂等，可重复执行。
 -- 课件正文以 JSONB 整存（data），并冗余少量元数据列用于列表/排序/检索。
 --
 -- 冗余列与 data 的派生关系（约束：只允许经 deck-store.saveDeck 写入，与 data 同写）：
