@@ -16,6 +16,8 @@ export function sqlIdent(name) {
 export const ACCOUNTS = sqlIdent('saydoco_accounts')
 export const SESSIONS = sqlIdent('saydoco_sessions')
 export const DECKS = sqlIdent('saydoco_decks')
+export const QUOTA = sqlIdent('saydoco_quota')
+export const MODEL_KEYS = sqlIdent('saydoco_model_keys')
 
 const LEGACY_TABLES = [
   ['sadoco_accounts', ACCOUNTS],
@@ -61,6 +63,23 @@ CREATE TABLE IF NOT EXISTS ${DECKS} (
   PRIMARY KEY (account_id, id)
 );
 CREATE INDEX IF NOT EXISTS saydoco_decks_updated_idx ON ${DECKS} (account_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS ${QUOTA} (
+  subject TEXT NOT NULL,
+  quota_day TEXT NOT NULL,
+  tokens INTEGER NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (subject, quota_day)
+);
+CREATE TABLE IF NOT EXISTS ${MODEL_KEYS} (
+  account_id TEXT NOT NULL REFERENCES ${ACCOUNTS}(id) ON DELETE CASCADE,
+  slot TEXT NOT NULL,
+  base_url TEXT NOT NULL,
+  model TEXT NOT NULL,
+  ciphertext TEXT NOT NULL,
+  last4 TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (account_id, slot)
+);
 `
 
 function constraintOnTable(table, name) {

@@ -8,6 +8,7 @@
 
 import type { Branding } from '../types'
 import { ABSTRACT_STYLES, type AbstractStyle } from '../images/abstract'
+import { accountKeySaved, getLlmAccess } from './access'
 
 export type Provider = 'anthropic' | 'openai'
 
@@ -165,9 +166,90 @@ export function effectiveApiKey(settings: LlmSettings): string {
   return systemKeyApplies(settings) ? SYSTEM_DEEPSEEK.apiKey : ''
 }
 
-/** Configured = the user has a key, or the system DeepSeek fallback covers it. */
+/**
+ * Free DeepSeek served by our API. The key stays on the server.
+ * Only the DeepSeek endpoint is covered; other providers still need a key.
+ */
+export function freeDeepseekApplies(settings: LlmSettings): boolean {
+  if (!getLlmAccess().defaultDeepseek) return false
+  if (settings.provider !== 'openai') return false
+  if (settings.openai.apiKey.trim()) return false
+  if (accountKeySaved('openai')) return false
+  return isDeepSeekHost(settings.openai.baseUrl)
+}
+
+/** Where the next model call should go. A local key stays a direct browser call. */
+export function modelRoute(settings: LlmSettings): 'direct' | 'account' | 'default' {
+  if (activeConfig(settings).apiKey.trim()) return 'direct'
+  if (accountKeySaved(settings.provider)) return 'account'
+  if (freeDeepseekApplies(settings)) return 'default'
+  return 'direct'
+}
+
+/** Configured = a local key, a key saved on the account, or the free DeepSeek route. */
 export function isConfigured(settings: LlmSettings): boolean {
-  return effectiveApiKey(settings).length > 0
+  if (activeConfig(settings).apiKey.trim()) return true
+  if (accountKeySaved(settings.provider)) return true
+  return freeDeepseekApplies(settings)
+}
+
+/**
+ * First visit with no saved settings uses free DeepSeek when the server offers it.
+ * A key saved on the account fills in the endpoint (never the secret) on a new device.
+ */
+export function maybeAdoptFreeDefaults(): void {
+  let existing: string | null = null
+  try {
+    existing = localStorage.getItem(STORAGE_KEY)
+  } catch {
+    return
+  }
+  const access = getLlmAccess()
+  let next = loadSettings()
+  let changed = false
+  if (
+    !existing &&
+    access.defaultDeepseek &&
+    !next.anthropic.apiKey.trim() &&
+    !next.openai.apiKey.trim() &&
+    !accountKeySaved('anthropic') &&
+    !accountKeySaved('openai')
+  ) {
+    next = {
+      ...next,
+      provider: 'openai',
+      thinking: true,
+      openai: {
+        ...next.openai,
+        apiKey: '',
+        baseUrl: SYSTEM_DEEPSEEK.baseUrl,
+        model: access.defaultModel || SYSTEM_DEEPSEEK.model,
+      },
+    }
+    changed = true
+  }
+  for (const slot of ['anthropic', 'openai'] as const) {
+    const saved = access.saved[slot]
+    if (!saved || next[slot].apiKey.trim()) continue
+    const current = next[slot].baseUrl.replace(/\/+$/, '')
+    const stock = DEFAULT_SETTINGS[slot].baseUrl.replace(/\/+$/, '')
+    const savedBase = saved.baseUrl.replace(/\/+$/, '')
+    if (current !== stock && current !== savedBase) continue
+    if (current === savedBase && next[slot].model === saved.model) continue
+    next = {
+      ...next,
+      [slot]: { ...next[slot], apiKey: '', baseUrl: saved.baseUrl, model: saved.model },
+    }
+    changed = true
+  }
+  if (!isConfigured(next)) {
+    const other: Provider = next.provider === 'anthropic' ? 'openai' : 'anthropic'
+    if (isConfigured({ ...next, provider: other })) {
+      next = { ...next, provider: other }
+      changed = true
+    }
+  }
+  if (changed) saveSettings(next)
 }
 
 /**

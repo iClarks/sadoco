@@ -36,6 +36,7 @@ import {
   validPassword,
   writeAllowed,
 } from './policy.mjs'
+import { handleLlmApi, llmDeps } from './llm.mjs'
 import { serveStatic } from './static.mjs'
 
 const AUTH_BODY_LIMIT = 32 * 1024
@@ -104,9 +105,13 @@ export function start(env = process.env, deps = {}) {
   if (secret.length < 16) {
     console.error('AUTH_SECRET is missing or shorter than 16 characters; sign-in is disabled')
   }
+  if (!String(env.DEEPSEEK_API_KEY || '').trim()) {
+    console.error('DEEPSEEK_API_KEY is not set; free generation is disabled')
+  }
+  const llm = llmDeps(env, pool, deps)
 
   const server = createServer((req, res) => {
-    handle(req, res, { pool, secret, secure, env }).catch((err) => {
+    handle(req, res, { pool, secret, secure, env, ...llm }).catch((err) => {
       const code = err.code === 'too_large' ? 'too_large' : err.code === 'invalid_json' ? 'invalid_json' : 'failed'
       const status = code === 'too_large' ? 413 : code === 'invalid_json' ? 400 : 500
       console.error('request failed', code, err.code && err.code !== code ? err.code : '')
@@ -234,6 +239,12 @@ async function handleApi(req, res, pathname, ctx) {
       domain: cookieDomain(req.headers.host, ctx.env),
     }).map((value) => ['set-cookie', value])
     sendJson(res, 200, { ok: true }, clearing)
+    return
+  }
+
+  if (pathname === '/api/llm/status' || pathname === '/api/llm/chat' || pathname === '/api/account/keys') {
+    const session = await currentUser(req, ctx)
+    await handleLlmApi(req, res, pathname, { ...ctx, session })
     return
   }
 

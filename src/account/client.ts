@@ -81,6 +81,17 @@ export async function apiPutDeck(deck: unknown): Promise<void> {
   await request(`/api/decks/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(deck) })
 }
 
+export async function saveAccountModelKey(
+  slot: 'anthropic' | 'openai',
+  body: { apiKey?: string; baseUrl: string; model: string },
+): Promise<void> {
+  await request('/api/account/keys', { method: 'PUT', body: JSON.stringify({ slot, ...body }) })
+}
+
+export async function clearAccountModelKey(slot: 'anthropic' | 'openai'): Promise<void> {
+  await request('/api/account/keys', { method: 'PUT', body: JSON.stringify({ slot, clear: true }) })
+}
+
 export async function apiDeleteDeck(id: string): Promise<void> {
   try {
     await request(`/api/decks/${encodeURIComponent(id)}`, { method: 'DELETE' })

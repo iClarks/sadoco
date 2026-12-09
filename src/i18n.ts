@@ -162,6 +162,14 @@ const DICT: Record<string, Entry> = {
     zh: '请求太频繁或额度不足——稍等片刻再试。',
     en: 'Rate-limited or out of quota — wait a moment and retry.',
   },
+  'err.quotaExceeded': {
+    zh: '今天的免费额度已经用完（每人每天 100,000 token，北京时间 0 点重置，输入、输出和思考都计入）。登录并把你自己的 API Key 保存到 SayDoCo 账号后，就可以不限额继续生成。',
+    en: "Today's free quota is used up (100,000 tokens per person per day, resetting at midnight Beijing time; input, output, and reasoning all count). Log in and save your own API key on your SayDoCo account to keep generating without this limit.",
+  },
+  'err.defaultUnavailable': {
+    zh: '免费生成暂不可用。请在「设置」里填写你自己的 API Key。',
+    en: 'Free generation is unavailable right now. Add your own API key in Settings.',
+  },
   'err.http5xx': {
     zh: '模型服务端出错——稍后重试即可。',
     en: 'The model service errored — try again shortly.',
@@ -385,6 +393,14 @@ const DICT: Record<string, Entry> = {
     zh: 'DeepSeek 由系统提供、<b>免填 Key</b> 可直接开始；其它模型需填你自己的 API Key。生图模型也需自备 Key，否则只能生成文本型课件。',
     en: 'DeepSeek is provided by the system — <b>no key needed</b> to start. Other models require your own API key. Image models also need your own key, otherwise decks are text-only.',
   },
+  'guided.freeHint': {
+    zh: '未填写自己的 Key 时，SayDoCo 用 DeepSeek 免费生成，每人每天 100,000 token（北京时间 0 点重置）。登录并保存自己的 Key 后不受这个限额限制。',
+    en: 'Without your own key, SayDoCo generates with DeepSeek for free: 100,000 tokens per person per day (resets at midnight Beijing time). Log in and save your own key to remove that limit.',
+  },
+  'guided.willUseAccount': {
+    zh: '将使用你账号里保存的 Key · {model}（不占免费额度）',
+    en: 'Will use the key saved on your account · {model} (not counted against the free quota)',
+  },
   'guided.service': { zh: '服务', en: 'Provider' },
   'guided.openaiCompat': { zh: 'OpenAI 兼容', en: 'OpenAI-compatible' },
   'guided.preset': { zh: '预设', en: 'Preset' },
@@ -407,7 +423,10 @@ const DICT: Record<string, Entry> = {
     zh: '默认用免费的 Openverse 图库（免 Key）。想更精致可用 <b>Unsplash / Pexels</b>——去官网免费申请 API Key，再到「更多设置」里填写。',
     en: 'Uses the free Openverse library by default (no key). For nicer images, use <b>Unsplash / Pexels</b> — get a free API key on their site and add it under “More settings”.',
   },
-  'guided.willUseSystem': { zh: '将使用系统提供的 DeepSeek · {model}（免填 Key）', en: 'Will use the system DeepSeek · {model} (no key needed)' },
+  'guided.willUseSystem': {
+    zh: '将使用 SayDoCo 免费 DeepSeek · {model}（每日 100,000 token）',
+    en: 'Will use SayDoCo free DeepSeek · {model} (100,000 tokens a day)',
+  },
   'guided.willUse': { zh: '将使用 {host} 上的 {model}', en: 'Will use {model} on {host}' },
   'guided.warnNoKey': {
     zh: '⚠ 该服务尚未配置 API Key，请点「更多设置」填写后再生成。',
@@ -834,8 +853,38 @@ const DICT: Record<string, Entry> = {
   'settings.logoUrl': { zh: 'Logo 图片网址（或点右侧上传）', en: 'Logo image URL (or upload →)' },
   'settings.upload': { zh: '上传', en: 'Upload' },
   'settings.corsNotice': {
-    zh: '提示：这是纯前端应用，部分第三方端点可能因 CORS 限制无法在浏览器直接调用。Claude 与 OpenAI 官方端点均支持浏览器直连。',
-    en: 'Note: this is a front-end-only app; some third-party endpoints may block direct browser calls (CORS). The official Claude and OpenAI endpoints allow browser access.',
+    zh: '只保存在这台设备上的 Key 由浏览器直接发给服务商，部分第三方端点可能因 CORS 拦下。保存到 SayDoCo 账号的 Key，以及免费 DeepSeek，都由服务器代为调用。',
+    en: 'A key kept only on this device is sent to the provider by the browser, and some endpoints block that (CORS). Keys saved on your SayDoCo account, and free DeepSeek, are called through the SayDoCo server.',
+  },
+  'settings.freeNotice': {
+    zh: '没有自己的 Key 时，SayDoCo 用 DeepSeek 免费生成，每人每天 100,000 token（北京时间 0 点重置，输入、输出和思考都计入）。登录后把 Key 保存到账号，即可在其他设备使用，并且不受这个限额限制。',
+    en: 'Without your own key, SayDoCo generates with DeepSeek for free: 100,000 tokens per person per day (resets at midnight Beijing time; input, output, and reasoning all count). Log in and save a key on your account to use it on other devices without this limit.',
+  },
+  'settings.quotaLeft': {
+    zh: '今日还剩 {remaining} / {limit} token。',
+    en: '{remaining} / {limit} free tokens left today.',
+  },
+  'settings.saveAccount': {
+    zh: '把这个模型的 Key 保存到我的 SayDoCo 账号（跨设备，不占免费额度）',
+    en: 'Save this model key on my SayDoCo account (other devices, no free-quota limit)',
+  },
+  'settings.accountSaved': {
+    zh: '账号里已保存此服务的 Key（尾号 {last4}）。输入框留空则继续用账号里的 Key。',
+    en: 'A key for this provider is saved on your account (ending {last4}). Leave the field blank to keep using it.',
+  },
+  'settings.accountPlaceholder': {
+    zh: '已保存在账号（尾号 {last4}），留空则继续使用',
+    en: 'Saved on your account (ending {last4}); leave blank to keep it',
+  },
+  'settings.accountRemoved': { zh: '已从账号移除这个 Key', en: 'Removed this key from your account' },
+  'settings.removeAccountKey': { zh: '从账号移除', en: 'Remove from account' },
+  'settings.accountSaveFailed': {
+    zh: 'Key 没有保存到账号，请稍后再试',
+    en: 'The key was not saved to your account. Try again shortly.',
+  },
+  'settings.loginToSave': {
+    zh: '登录后可以把模型 Key 保存到账号，换设备也能用，并且不受每日免费额度限制。',
+    en: 'Log in to save model keys on your account. They follow you to other devices and are not limited by the daily free quota.',
   },
   'settings.save': { zh: '保存设置', en: 'Save settings' },
   'settings.reset': { zh: '恢复默认', en: 'Reset to defaults' },
@@ -849,8 +898,8 @@ const DICT: Record<string, Entry> = {
   },
   'settings.keyOptional': { zh: '可留空 —— DeepSeek 由系统提供', en: 'Optional — DeepSeek is system-provided' },
   'settings.keyCovered': {
-    zh: '此服务已由系统提供 Key，可留空直接使用；如填入你自己的 Key，则优先用你的。',
-    en: 'This provider has a system key; leave blank to use it, or enter your own to override.',
+    zh: '留空则使用 SayDoCo 的免费 DeepSeek（每日 100,000 token）。填入并保存你自己的 Key 后，不再受这个限额限制。',
+    en: "Leave blank to use SayDoCo's free DeepSeek (100,000 tokens a day). Save your own key and that daily limit no longer applies.",
   },
   'settings.switchedTo': { zh: '已切到 {label}，填好 API Key 后记得保存', en: 'Switched to {label} — add the API key and save' },
   'settings.logoTooBig': { zh: 'Logo 图片太大，请用小于 ~900KB 的图片', en: 'Logo image is too large — use one under ~900KB' },

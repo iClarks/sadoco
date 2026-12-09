@@ -1,6 +1,6 @@
 import pg from 'pg'
 import { resolvePgSsl } from './pg-ssl.mjs'
-import { ACCOUNTS, DECKS, SESSIONS, applySchema } from './schema.mjs'
+import { ACCOUNTS, DECKS, MODEL_KEYS, QUOTA, SESSIONS, applySchema } from './schema.mjs'
 
 const { Pool } = pg
 
@@ -99,4 +99,60 @@ export async function upsertDeck(pool, accountId, deck) {
 
 export async function deleteDeck(pool, accountId, deckId) {
   await pool.query(`DELETE FROM ${DECKS} WHERE account_id = $1 AND id = $2`, [accountId, deckId])
+}
+
+export async function getQuotaTokens(pool, subject, quotaDay) {
+  const result = await pool.query(
+    `SELECT tokens FROM ${QUOTA} WHERE subject = $1 AND quota_day = $2`,
+    [subject, quotaDay],
+  )
+  return result.rows[0] ? Number(result.rows[0].tokens) : 0
+}
+
+export async function addQuotaTokens(pool, subject, quotaDay, tokens) {
+  const result = await pool.query(
+    `INSERT INTO ${QUOTA} (subject, quota_day, tokens)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (subject, quota_day) DO UPDATE SET
+       tokens = ${QUOTA}.tokens + EXCLUDED.tokens,
+       updated_at = now()
+     RETURNING tokens`,
+    [subject, quotaDay, tokens],
+  )
+  return Number(result.rows[0].tokens)
+}
+
+export async function listModelKeys(pool, accountId) {
+  const result = await pool.query(
+    `SELECT slot, base_url, model, ciphertext, last4 FROM ${MODEL_KEYS} WHERE account_id = $1`,
+    [accountId],
+  )
+  return result.rows
+}
+
+export async function getModelKey(pool, accountId, slot) {
+  const result = await pool.query(
+    `SELECT slot, base_url, model, ciphertext, last4 FROM ${MODEL_KEYS}
+     WHERE account_id = $1 AND slot = $2`,
+    [accountId, slot],
+  )
+  return result.rows[0] || null
+}
+
+export async function upsertModelKey(pool, row) {
+  await pool.query(
+    `INSERT INTO ${MODEL_KEYS} (account_id, slot, base_url, model, ciphertext, last4)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (account_id, slot) DO UPDATE SET
+       base_url = EXCLUDED.base_url,
+       model = EXCLUDED.model,
+       ciphertext = EXCLUDED.ciphertext,
+       last4 = EXCLUDED.last4,
+       updated_at = now()`,
+    [row.accountId, row.slot, row.baseUrl, row.model, row.ciphertext, row.last4],
+  )
+}
+
+export async function deleteModelKey(pool, accountId, slot) {
+  await pool.query(`DELETE FROM ${MODEL_KEYS} WHERE account_id = $1 AND slot = $2`, [accountId, slot])
 }

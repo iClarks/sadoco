@@ -7,7 +7,7 @@
 - 部署目标是 Railway 项目 **`saydoco`** 的服务 **`saydoco`**（apex / www）。不要把本应用部署到 **`saydoco-v1`**。
   `saydoco-v1` 是冻结的旧 Next.js 应用，钉在 `ab1a8a3`，站点是 https://v1.saydoco.com。
 - 不要 force-push、删除或改写 `claude/prd-code-implementation-1obd5h`。
-- 系统模型 key 与图库 key **不得**打进客户端包。生成只用用户自己的 key。
+- 系统模型 key 与图库 key **不得**打进客户端包。免费 DeepSeek 只在服务端用 `DEEPSEEK_API_KEY`，并按北京时间每人每天 100,000 token 限额。用户自己的 key 不占这个额度。
 - 详细产品说明见 `README.md`。上游开发史见 `docs/DEVLOG.md`。
 
 ## 开发约定
@@ -25,7 +25,7 @@ for (const k of ['HTTP_PROXY','HTTPS_PROXY','http_proxy','https_proxy','ALL_PROX
 chromium.launch({ executablePath: '/opt/pw-browsers/chromium-1194/chrome-linux/chrome', args: ['--no-proxy-server'] })
 ```
 
-- dev server:`npm run dev`（Vite 5173，账号 API 8787）。系统 key 已关闭，不要再注入构建期模型 key。
+- dev server:`npm run dev`（Vite 5173，账号 API 8787）。默认 DeepSeek key 只在服务端读 `DEEPSEEK_API_KEY`，不要注入构建期 `VITE_` 模型 key。
 - mock LLM:settings 里把 openai.baseUrl 指到 `location.origin+'/fake-llm'`,
   `page.route('**/fake-llm/**')` 返回 SSE:
   `data: {"choices":[{"delta":{"content":"..."}}]}\n\ndata: [DONE]\n\n`。
@@ -60,7 +60,9 @@ chromium.launch({ executablePath: '/opt/pw-browsers/chromium-1194/chrome-linux/c
   contextBlock 含**素材注入**块——保真引用+提纲沿用两规则,MATERIAL_MAX_CHARS=8000)、
   `outline.ts`(结构→分部→分段生成,completeSlides 增量 JSON 解析)、`clarify.ts`(有素材时改问缺口)、
   `edit.ts`(单页改写)、`notes.ts`(演讲稿逐字稿,批量 6 页/次)、`settings.ts`
-  (BYOK only;系统 key 已关闭。imageGen 仍是用户自己的 key)
+  (本机 BYOK 仍直连;没有本机 key 时走 `/api/llm/chat`。免费 DeepSeek 用服务端
+  `DEEPSEEK_API_KEY`,北京时间每日 100,000 token,见 `server/llm.mjs` 与 `server/quota.mjs`。
+  登录用户可把模型 key 加密存在账号上,代理调用且不占额度。imageGen 仍是本机 key)
 - **渲染**:`src/render/renderDeck.ts`、`layouts.ts`、`normalize.ts`、`fit.ts`、
   `semanticIcons.ts`(33 个语义图标)、`slides.css`、`themes.css`(7 主题)、
   `customTheme.ts`(自定义主题:色板按 WCAG 对比度推导全套 CSS 变量 + 归一化/校验)、
@@ -119,7 +121,7 @@ chromium.launch({ executablePath: '/opt/pw-browsers/chromium-1194/chrome-linux/c
   `.view` 的居中/内边距和 reveal `.aria-status` 1px 活区也要在打印块里清掉(PR #77)。
 - **导出/演讲者视图**:body/html 需带 `.player` 类,否则 `--font-body`/`--pos`/`--neg`
   (只在 `.player` 里定义)不解析——曾导致导出件字体退化。
-- 系统模型 key 与图库 key 已从客户端移除。不要把它们重新接回构建。没有用户自己的 key 就不能生成。
+- 系统模型 key 与图库 key 不得重新打进客户端构建。免费生成走服务端代理；没有 `DEEPSEEK_API_KEY` 且用户也没填 key 时不能生成。
 - **abstract.ts 的 SVG 无 width/height 属性**(只有 viewBox)——canvas drawImage
   栅格化跨浏览器不可靠,分享卡片因此在 canvas 上自绘背景而非贴 SVG。
 - **播放页原地改单页**:只换 section 里的 `.s` 块 + `aside.notes`,别重挂播放器

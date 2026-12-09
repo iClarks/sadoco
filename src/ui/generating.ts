@@ -1,6 +1,7 @@
 import { splitOutlineSegments, generateSegmentSlides, completeSlides } from '../llm/outline'
 import { generateDeckSpec } from '../llm/client'
-import { loadSettings, isConfigured, activeConfig, newDeckBranding } from '../llm/settings'
+import { ensureLlmAccess, llmAccessReady } from '../llm/access'
+import { loadSettings, isConfigured, activeConfig, maybeAdoptFreeDefaults, newDeckBranding } from '../llm/settings'
 import { normalizeDeck, normalizeSlide } from '../render/normalize'
 import { MATERIAL_MAX_CHARS } from '../llm/prompt'
 import { prepareOptions, sanitizeIntent } from '../llm/intent'
@@ -37,6 +38,11 @@ export function generateAndPlay(
   outline: Outline,
   hooks: GenerateHooks = {},
 ): void {
+  if (!llmAccessReady()) {
+    void ensureLlmAccess().then(() => generateAndPlay(topic, opts, outline, hooks))
+    return
+  }
+  maybeAdoptFreeDefaults()
   const trimmed = topic.trim()
   opts = prepareOptions(trimmed, opts)
   const settings = loadSettings()
@@ -232,6 +238,11 @@ export function generateAndPlay(
  * The step-by-step wizard remains the path for fine control.
  */
 export function quickGenerateAndPlay(topic: string, opts: GenerateOptions): void {
+  if (!llmAccessReady()) {
+    void ensureLlmAccess().then(() => quickGenerateAndPlay(topic, opts))
+    return
+  }
+  maybeAdoptFreeDefaults()
   const trimmed = topic.trim()
   if (!trimmed) {
     toast(t('err.noTopic'))
