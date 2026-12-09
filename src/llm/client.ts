@@ -1,4 +1,5 @@
 import type { DeckSpec, GenerateOptions } from '../types'
+import { wholeDeckMaxTokens } from '../lib/duration'
 import { buildSystemPrompt, buildUserPrompt } from './prompt'
 import { extractJson } from './extractJson'
 import { activeConfig, effectiveApiKey, isConfigured, type LlmSettings, type ProviderConfig } from './settings'
@@ -20,7 +21,13 @@ export async function generateDeckSpec(
   handlers: GenerateHandlers = {},
 ): Promise<DeckSpec> {
   requireKey(settings)
-  const text = await streamText(buildSystemPrompt(), buildUserPrompt(topic, opts), settings, handlers)
+  const text = await streamText(
+    buildSystemPrompt(),
+    buildUserPrompt(topic, opts),
+    settings,
+    handlers,
+    outputBudget(settings, opts.slideCount),
+  )
 
   const spec = extractJson(text) as DeckSpec
   if (!spec || typeof spec !== 'object' || !Array.isArray(spec.slides) || !spec.slides.length) {
@@ -52,12 +59,21 @@ export async function streamText(
   user: string,
   settings: LlmSettings,
   handlers: GenerateHandlers = {},
+  maxTokens = MAX_TOKENS,
 ): Promise<string> {
   const cfg = resolvedConfig(settings)
   const extras = providerExtras(settings)
   return settings.provider === 'anthropic'
-    ? streamAnthropic(cfg, system, user, handlers)
-    : streamOpenAI(cfg, system, user, handlers, extras, !thinkingActive(extras))
+    ? streamAnthropic(cfg, system, user, handlers, maxTokens)
+    : streamOpenAI(cfg, system, user, handlers, extras, !thinkingActive(extras), maxTokens)
+}
+
+/** Quick mode is one call for the whole deck. Only DeepSeek is asked for a
+ *  budget above 16k; other hosts keep the historical ceiling. */
+function outputBudget(settings: LlmSettings, slideCount?: number): number {
+  const cfg = resolvedConfig(settings)
+  const allowLong = settings.provider !== 'anthropic' && safeHost(cfg.baseUrl).includes('deepseek')
+  return wholeDeckMaxTokens(slideCount, allowLong)
 }
 
 /**
@@ -114,6 +130,7 @@ async function streamAnthropic(
   system: string,
   user: string,
   handlers: GenerateHandlers,
+  maxTokens: number,
 ): Promise<string> {
   const res = await doFetch(joinUrl(cfg.baseUrl, '/v1/messages'), {
     method: 'POST',
@@ -121,7 +138,7 @@ async function streamAnthropic(
     headers: anthropicHeaders(cfg),
     body: JSON.stringify({
       model: cfg.model,
-      max_tokens: MAX_TOKENS,
+      max_tokens: maxTokens,
       stream: true,
       system,
       messages: [{ role: 'user', content: user }],
@@ -144,6 +161,7 @@ async function streamOpenAI(
   handlers: GenerateHandlers,
   extras: Record<string, unknown> = {},
   jsonMode = true,
+  maxTokens = MAX_TOKENS,
 ): Promise<string> {
   const res = await doFetch(joinUrl(cfg.baseUrl, '/chat/completions'), {
     method: 'POST',
@@ -152,7 +170,7 @@ async function streamOpenAI(
     body: JSON.stringify({
       model: cfg.model,
       stream: true,
-      ...tokenLimit(cfg, MAX_TOKENS),
+      ...tokenLimit(cfg, maxTokens),
       ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
       ...extras,
       messages: [

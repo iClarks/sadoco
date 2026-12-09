@@ -23,7 +23,7 @@ import {
   structureUserPrompt,
 } from './planPrompt'
 import { PURPOSES, adoptModelIntent, fallbackSections, pinMustInclude, restatement, sectionsLookGeneric } from './intent'
-import { slidesForMinutes } from '../lib/duration'
+import { MAX_PLANNED_SLIDES, partPageLimit, slidesForMinutes } from '../lib/duration'
 import { deckIsCjk } from '../lib/lang'
 import { sliceMaterial, SLICE_THRESHOLD } from '../lib/materialSlice'
 
@@ -225,7 +225,9 @@ function normalizePartSlides(raw: unknown, sec?: Section): OutlineSlide[] {
     const brief = asStr(s.brief) || undefined
     if (!title && !brief) continue
     out.push({ layout, title, brief })
-    if (out.length >= 14) break
+    // Cap at the part's own allocation once that allocation exceeds the
+    // historical 14, so a 2-hour plan is not flattened back to a short talk.
+    if (out.length >= partPageLimit(sec?.pages)) break
   }
   // Ensure the part opens with its section-divider page.
   if (!out.length || out[0].layout !== 'section') {
@@ -256,7 +258,7 @@ function normalizeOutline(raw: unknown, topic: string, themeHint?: ThemeName): O
     const brief = asStr(s.brief) || undefined
     if (!title && !brief && layout !== 'end') continue
     slides.push({ layout, title, brief })
-    if (slides.length >= 60) break
+    if (slides.length >= MAX_PLANNED_SLIDES) break
   }
 
   const title = asStr(o.title) || slides.find((s) => s.layout === 'cover')?.title || topic.slice(0, 40)
