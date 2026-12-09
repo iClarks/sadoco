@@ -6,7 +6,6 @@ import { formatDate } from '../lib/dom'
 import { escapeHtml } from '../lib/markdown'
 import { startGuidedGeneration } from './guided'
 import { startPageOutline } from './outline'
-import { quickGenerateAndPlay } from './generating'
 import { inferIntent, intentFromEditor } from '../llm/intent'
 import { loadDraft, clearDraft } from '../lib/draft'
 import { loadPendingGen, savePendingGen } from '../lib/pendingGen'
@@ -168,7 +167,7 @@ export function renderHome(view: HTMLElement): () => void {
       </details>
       <div class="composer__controls">
         <div class="composer__actions">
-          <button class="btn btn--primary" data-quick title="${escapeHtml(t('home.quickHint'))}">${icons.sparkles} ${t('home.quick')}</button>
+          <button class="btn btn--primary" type="button" data-generate title="${escapeHtml(t('home.generateHint'))}">${icons.sparkles} ${t('home.generate')}</button>
         </div>
         <div class="composer__options">
           <label class="field"><span>${t('home.field.theme')}</span>
@@ -191,7 +190,6 @@ export function renderHome(view: HTMLElement): () => void {
       <div class="composer__secondary">
         <button class="btn btn--ghost btn--sm" type="button" data-sample>${icons.play} ${t('home.sample')}</button>
         <button class="btn btn--ghost btn--sm" type="button" data-templates title="${escapeHtml(t('home.templatesHint'))}">${icons.library} ${t('home.templates')}</button>
-        <button class="btn btn--ghost btn--sm" type="button" data-generate title="${escapeHtml(t('home.customHint'))}">${icons.settings} ${t('home.custom')}</button>
       </div>
     </div>
 
@@ -226,8 +224,8 @@ export function renderHome(view: HTMLElement): () => void {
     if (!hasTopic) briefDetails.open = false
   }
   // Dirty means "don't overwrite the fields while the user is editing them".
-  // A value that still matches inferIntent is not locked, so one-click quick
-  // and step-by-step keep today's behavior when the guess is ignored.
+  // A value that still matches inferIntent is not locked, so an untouched
+  // guess is not treated as a hand-edited brief.
   let briefDirty = false
 
   const listSep = () => (getLang() === 'en' ? ', ' : '、')
@@ -405,14 +403,16 @@ export function renderHome(view: HTMLElement): () => void {
   }
 
   const submit = () => startGuidedGeneration(topicEl.value, collectOptions())
-  const quick = () => quickGenerateAndPlay(topicEl.value, collectOptions())
 
   view.querySelector('[data-generate]')!.addEventListener('click', submit)
-  view.querySelector('[data-quick]')!.addEventListener('click', quick)
   view.querySelector('[data-sample]')!.addEventListener('click', () => navigate('#/play/sample'))
   view.querySelector('[data-templates]')!.addEventListener('click', () => navigate('#/templates'))
-  topicEl.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') quick()
+  view.querySelector<HTMLElement>('.composer')!.addEventListener('keydown', (e) => {
+    if (e.isComposing) return
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault()
+      submit()
+    }
   })
   const examplesEl = view.querySelector<HTMLElement>('[data-examples]')!
   const renderChips = () => {

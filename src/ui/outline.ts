@@ -1,5 +1,8 @@
 import { generatePartPages, assembleOutline } from '../llm/outline'
-import { loadSettings, isConfigured } from '../llm/settings'
+import { slicePartSlides } from '../llm/readiness'
+import { activeConfig, isConfigured, loadSettings } from '../llm/settings'
+import { describeBatches, pagesPerBatch, splitOutlineSegments } from '../lib/batchPlan'
+import { renderBatchPlan } from './batchView'
 import { generateAndPlay } from './generating'
 import { navigate } from '../router'
 import { toast } from '../lib/toast'
@@ -148,6 +151,8 @@ export function startPageOutline(
       .flat()
 
   const startPrefetch = (stepIdx: number, shownSlides: OutlineSlide[]) => {
+    // A full script is sliced locally. Don't ask the model to rewrite the next part.
+    if (opts.readiness === 'D') return
     const nxt = stepIdx + 1
     const st = steps[nxt]
     if (!st || st.kind !== 'part' || results[nxt]) return
@@ -247,6 +252,10 @@ export function startPageOutline(
     persist()
     const step = steps[i]
     if (step.kind === 'part') {
+      if (opts.readiness === 'D') {
+        showStepEditor(i, results[i] ?? slicePartSlides(structure.sections[step.index]))
+        return
+      }
       if (results[i]) {
         showStepEditor(i, results[i]) // navigated back — reuse
         return
@@ -282,7 +291,7 @@ export function startPageOutline(
     return {
       title: t('outline.partN').replace('{n}', String(step.index + 1)).replace('{title}', sec.title),
       sub: `${t('outline.partSub').replace('{pages}', String(sec.pages ?? 3))} · ${nth}`,
-      canRegen: true,
+      canRegen: opts.readiness !== 'D',
     }
   }
 
@@ -483,6 +492,7 @@ function renderOverview(structure: Structure, title: string, groups: OvGroup[]):
       )
       .join('')}
     <button class="btn btn--ghost btn--sm ov-addpart" data-add-part>${icons.plus} ${t('struct.addPart')}</button>
+    <div data-batches></div>
     <div class="outline__actions">
       <button class="btn btn--ghost" data-cancel>${t('common.cancel')}</button>
       <button class="btn btn--ghost" data-prev>${t('outline.ovPrev')}</button>
@@ -573,6 +583,13 @@ function wireOverview(
     })
     const total = body.querySelector<HTMLElement>('[data-count]')
     if (total) total.textContent = String(idx)
+    const host = root.querySelector<HTMLElement>('[data-batches]')
+    if (host) {
+      const cfg = activeConfig(loadSettings())
+      const per = pagesPerBatch(cfg.model, cfg.baseUrl)
+      const slides = collectRows(root)
+      host.innerHTML = renderBatchPlan(describeBatches(splitOutlineSegments({ slides }, per)), per)
+    }
   }
 
   const groupIndex = (btn: HTMLElement): number => Number(btn.closest<HTMLElement>('.ov-group')?.dataset.group)

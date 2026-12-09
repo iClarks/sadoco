@@ -1,4 +1,5 @@
-import { applyClarifications, prepareOptions, questionsForIntent, shouldAsk } from '../llm/intent'
+import { applyClarifications, intentFromEditor, prepareOptions } from '../llm/intent'
+import { draftContentPlan, judgeReadiness, questionsForLevel, readOccasion, topicIsUndecided } from '../llm/readiness'
 import { ensureLlmAccess, getLlmAccess, llmAccessReady } from '../llm/access'
 import {
   loadSettings,
@@ -13,6 +14,7 @@ import {
 } from '../llm/settings'
 import { MODEL_PRESETS, modelChoicesFor, presetFor } from '../llm/models'
 import { startStructure } from './structure'
+import { readContentPlan, renderContentPlan } from './contentPlan'
 import { openKeySheet } from './keySheet'
 import { navigate } from '../router'
 import { toast } from '../lib/toast'
@@ -20,13 +22,14 @@ import { escapeHtml } from '../lib/markdown'
 import { savePendingGen, clearPendingGen } from '../lib/pendingGen'
 import { t } from '../i18n'
 import type { ClarifyQuestion, Clarification, GenerateOptions } from '../types'
+import type { Readiness } from '../llm/readiness'
 
 /**
- * Entry point from Home. Flow:
- *   1) confirm which model will generate the deck (pick the model up front)
- *   2) 1–2 local gap questions when the brief is still thin — deterministic,
- *      so the answer is filed into the gap it names
- *   3) hand off to the outline step
+ * The only generation entry. Flow:
+ *   1) confirm which model will generate (skipped for the free DeepSeek default)
+ *   2) judge readiness A–D; ask only the questions that level still needs
+ *   3) confirm the content plan before any parts are created
+ *   4) hand off to parts (duration + pages), then the existing page outline
  */
 export function startGuidedGeneration(topic: string, opts: GenerateOptions): void {
   if (!llmAccessReady()) {
@@ -39,8 +42,12 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
     toast(t('err.noTopic'))
     return
   }
-  // Read the deck they already described. A specific topic skips the questions.
-  opts = prepareOptions(trimmed, opts)
+  // The one-shot flag is eval-only. This entry always plans first.
+  const rest: GenerateOptions = { ...opts }
+  delete rest.quick
+  opts = prepareOptions(trimmed, rest)
+  const readiness: Readiness = judgeReadiness(trimmed, opts)
+  opts = { ...opts, readiness: readiness.level }
   const initial = loadSettings()
   if (!isConfigured(initial) && !usable(initial, 'anthropic') && !usable(initial, 'openai')) {
     savePendingGen({ mode: 'guided', topic: trimmed, opts })
@@ -59,6 +66,7 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
   const close = () => {
     el.remove()
   }
+  let lastQuestions: ClarifyQuestion[] = []
 
   /* ----------------------------- step 1: model ----------------------------- */
 
@@ -213,17 +221,66 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
     paint()
   }
 
+  /* ----------------------- step 2: content plan --------------------------- */
+
+  const showContentPlan = () => {
+    const occasion = readOccasion(opts.clarifications, trimmed)
+    const plan = draftContentPlan(trimmed, opts, readiness, occasion)
+    scroll.innerHTML = renderContentPlan(plan, readiness.level, opts.durationMinutes)
+    dock.innerHTML = `
+        <button class="btn btn--ghost" type="button" data-back>${t('common.prevStep')}</button>
+        <div class="clarify__actions-right">
+          <button class="btn btn--ghost" type="button" data-cancel>${t('common.cancel')}</button>
+          <button class="btn btn--primary" type="button" data-go>${t('plan.confirm')}</button>
+        </div>`
+    dock.querySelector('[data-back]')!.addEventListener('click', () => {
+      if (lastQuestions.length) showQuestions(lastQuestions)
+      else showModel()
+    })
+    dock.querySelector('[data-cancel]')!.addEventListener('click', close)
+    dock.querySelector('[data-go]')!.addEventListener('click', () => {
+      const edited = readContentPlan(scroll, plan)
+      const titleInput = scroll.querySelector<HTMLInputElement>('[data-plan-title]')
+      if (topicIsUndecided(edited.title)) {
+        titleInput?.setAttribute('aria-invalid', 'true')
+        toast(t('plan.needTitle'))
+        titleInput?.focus()
+        return
+      }
+      titleInput?.removeAttribute('aria-invalid')
+      const intent = intentFromEditor(opts.intent, {
+        purpose: opts.intent?.purpose,
+        audience: edited.audience ?? '',
+        outcome: edited.outcome ?? '',
+        mustInclude: edited.mustInclude,
+        avoid: edited.avoid,
+      })
+      const next: GenerateOptions = {
+        ...opts,
+        readiness: readiness.level,
+        contentPlan: edited,
+        understanding: edited.mainContent,
+        audience: edited.audience,
+        intent,
+      }
+      delete next.quick
+      clearPendingGen()
+      close()
+      startStructure(edited.title, next)
+    })
+  }
+
   /* --------------------------- step 2: questions --------------------------- */
 
   const goQuestions = () => {
     clearPendingGen()
-    // Specific topics go straight to the structure card, which is still editable.
-    if (!opts.intent || !shouldAsk(opts.intent)) {
-      close()
-      startStructure(trimmed, opts)
+    const questions = opts.intent ? questionsForLevel(trimmed, opts.intent, readiness.level) : []
+    if (!questions.length) {
+      showContentPlan()
       return
     }
-    showQuestions(questionsForIntent(trimmed, opts.intent))
+    lastQuestions = questions
+    showQuestions(questions)
   }
 
   const showQuestions = (questions: ClarifyQuestion[]) => {
@@ -252,16 +309,13 @@ export function startGuidedGeneration(topic: string, opts: GenerateOptions): voi
     dock.querySelector('[data-back]')!.addEventListener('click', showModel)
     dock.querySelector('[data-cancel]')!.addEventListener('click', close)
     dock.querySelector('[data-skip]')!.addEventListener('click', () => {
-      clearPendingGen()
-      close()
-      startStructure(trimmed, opts)
+      showContentPlan()
     })
     dock.querySelector('[data-go]')!.addEventListener('click', () => {
-      clearPendingGen()
       const clarifications = collectAnswers(scroll, questions)
       const intent = opts.intent ? applyClarifications(opts.intent, clarifications, questions) : opts.intent
-      close()
-      startStructure(trimmed, { ...opts, clarifications, intent })
+      opts = { ...opts, clarifications, intent }
+      showContentPlan()
     })
   }
 

@@ -11,7 +11,7 @@
     "start": "node server/index.mjs",
     "preview": "vite preview --host",
     "typecheck": "tsc -b",
-    "test": "node --experimental-strip-types --import ./scripts/register-ts.mjs --test server/security.test.mjs server/schema.test.mjs server/quota.test.mjs server/llm.test.mjs src/llm/intent.test.ts src/lib/duration.test.ts src/lib/materialSlice.test.ts src/lib/pendingGen.test.ts src/lib/migrateStorage.test.ts src/lib/backup.test.ts src/account/tombstones.test.ts scripts/layout-responsive.test.mjs",
+    "test": "node --experimental-strip-types --import ./scripts/register-ts.mjs --test server/security.test.mjs server/schema.test.mjs server/quota.test.mjs server/llm.test.mjs src/llm/intent.test.ts src/llm/readiness.test.ts src/lib/duration.test.ts src/lib/batchPlan.test.ts src/lib/materialSlice.test.ts src/lib/pendingGen.test.ts src/lib/migrateStorage.test.ts src/lib/backup.test.ts src/account/tombstones.test.ts scripts/layout-responsive.test.mjs",
     "icons": "node scripts/gen-icons.mjs",
     "eval": "node scripts/eval/run-eval.mjs"
   },

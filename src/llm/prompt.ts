@@ -1,4 +1,4 @@
-import type { GenerateOptions } from '../types'
+import type { ContentPlan, GenerateOptions, ReadinessLevel } from '../types'
 import { intentContract } from './intent'
 
 // The system prompt defines the JSON contract and the design intent.
@@ -35,7 +35,7 @@ export const DECK_SCHEMA_GUIDE = `你是一位顶尖的课件设计专家。你�
 
 设计规则：
 1. 第一页必须是 cover，最后一页必须是 end。
-2. 页数服从用户给出的期望页数或分享时长；用户没给时，短主题 8~12 页。若本次只生成其中一段，以该段的页数为准，不要凑满一整份。用章节(section)把内容分成 2~4 个部分（约 30~45 分钟可到 5~7 个，一小时及以上可到 8 个）。部分必须服务于用户的目的，不要套「背景 / 概念 / 应用 / 展望」。
+2. 页数服从用户给出的期望页数或分享时长；用户没给时，短主题 8~12 页。若本次只生成其中一段，以该段的页数为准，不要凑满一整份，也不要改已确认的部分数。用章节(section)分成若干部分：短分享 2~4 个，约 30~45 分钟 5~7 个，约 60 分钟 6~10 个，约 90~120 分钟 8~16 个；用户提纲有几段就保留几段（最多 32 段，多出来的标题并进最后一段，不要删掉）。部分必须服务于用户的目的，不要套「背景 / 概念 / 应用 / 展望」。
 3. 【版式看内容形态选择】不是为了花哨：
    - 有一个真实数字支撑的结论 → big-number；多个并列的关键数字 → stats；流程 / 步骤 / 发展历程 → timeline；
    - 两三个方案或做法的取舍 → comparison(好坏分明时标 tone)；正反两面 / 理论 vs 实践 / 之前 vs 之后 → two-col；
@@ -69,6 +69,32 @@ export const DECK_SCHEMA_GUIDE = `你是一位顶尖的课件设计专家。你�
 /** Hard cap on pasted material entering a prompt (the UI enforces it too). */
 export const MATERIAL_MAX_CHARS = 8000
 
+function readinessNote(level: ReadinessLevel | undefined): string {
+  switch (level) {
+    case 'A':
+      return '准备程度 A：用户原先没定要讲什么。严格按照已确认的内容规划写，不要铺成百科，也不要直接出整份课件式的综述。'
+    case 'B':
+      return '准备程度 B：用户只有一个主题。不要把主题词扩成一份通用目录；听众、目的和必讲点以已确认的内容规划为准。'
+    case 'C':
+      return '准备程度 C：用户已有提纲。部分的划分和顺序沿用提纲，只分配时长和页数，不要另起一份目录，不要改写用户的小标题。'
+    case 'D':
+      return '准备程度 D：用户已有完整课件说明和讲稿。只做切分和分配。写页面时使用讲稿里的说法，不要改写成另一套说法，不要新增讲稿里没有的主张。'
+    default:
+      return ''
+  }
+}
+
+function confirmedPlanNote(plan: ContentPlan | undefined): string {
+  if (!plan) return ''
+  const bits = ['已确认的内容规划（后一步只能在这份规划里切分和分配，不能另起主题）：', `主题：${plan.title}`]
+  if (plan.audience) bits.push(`听众：${plan.audience}`)
+  if (plan.outcome) bits.push(`讲完要达到：${plan.outcome}`)
+  if (plan.mustInclude.length) bits.push(`必须讲到：${plan.mustInclude.join('、')}`)
+  if (plan.avoid.length) bits.push(`不要讲：${plan.avoid.join('、')}`)
+  if (plan.mainContent.trim()) bits.push(`主要内容：${plan.mainContent.trim().slice(0, 2000)}`)
+  return bits.join('\n')
+}
+
 export function buildSystemPrompt(): string {
   return DECK_SCHEMA_GUIDE
 }
@@ -96,6 +122,10 @@ export function contextBlock(topic: string, opts: GenerateOptions): string {
   }
   if (opts.language) lines.push(`输出语言：${opts.language}`)
   if (opts.theme) lines.push(`指定主题配色：${opts.theme}`)
+  const readinessLine = readinessNote(opts.readiness)
+  if (readinessLine) lines.push(readinessLine)
+  const confirmed = confirmedPlanNote(opts.contentPlan)
+  if (confirmed) lines.push('', confirmed)
 
   if (opts.clarifications?.length) {
     lines.push('', '用户对引导问题的补充回答（请据此定制内容）：')
@@ -117,7 +147,7 @@ export function contextBlock(topic: string, opts: GenerateOptions): string {
       '素材使用规则：',
       '- 素材中的数字、事实、案例与结论**优先引用且保真**，不得曲解、夸大或改写含义；每页的具体性锚点优先取自素材。',
       '- 素材未覆盖的部分按上述规则组织，仍然**不得编造**精确数字或名言。',
-      '- 若素材本身已含清晰的提纲/标题层级/编号结构，课件的整体结构与顺序应**沿用素材的划分**（可合并过碎的层级），不要另起炉灶。',
+      '- 若素材本身已含清晰的提纲/标题层级/编号结构，课件的整体结构与顺序应**沿用素材的划分**，保留后面的段落（最多 32 段，多出来的标题并进最后一段，不要直接删掉），不要另起炉灶。',
     )
   }
   return lines.join('\n')

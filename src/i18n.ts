@@ -90,9 +90,16 @@ const DICT: Record<string, Entry> = {
   'struct.headPre': { zh: '先确认整体结构 · ', en: 'Confirm the structure · ' },
   'struct.headPost': { zh: ' 个部分', en: ' parts' },
   'struct.headSub': {
-    zh: '核对听众、讲完要达到什么、必须讲到和不要写的点，以及分成哪几个部分。下一步会逐个环节写成具体页面。',
-    en: 'Check who it’s for, what they should leave with, what to include and leave out, and how it splits into parts. Next we write the slides.',
+    zh: '确认每个部分的主要内容、时长和页数。各部分时长加起来等于你选的分享时长；改页数不会改这个时长。',
+    en: 'Confirm what each part covers, how long it is, and how many slides it gets. The parts add up to the length you chose; changing the page count does not change that length.',
   },
+  'struct.partMinutes': { zh: '这一部分的时长', en: 'Minutes in this part' },
+  'struct.shareLocked': { zh: '（各部分时长之和，等于你选的分享时长）', en: '(parts add up to the length you chose)' },
+  'struct.autoTime': {
+    zh: '还没指定分享时长，旁边的时间按页数估算。指定时长后，各部分会配平到那个长度。',
+    en: 'No share length yet, so the time beside each part is estimated from the page count. Choose a length and the parts will add up to it.',
+  },
+  'struct.reallocate': { zh: '按原文重新分配', en: 'Reallocate from your text' },
   'struct.totalPre': { zh: '全篇约 ', en: 'About ' },
   'struct.totalMid': { zh: ' 页 · ', en: ' slides · ' },
   'struct.totalPost': { zh: '（含封面 / 结束页）', en: ' total (incl. cover / closing)' },
@@ -197,8 +204,12 @@ const DICT: Record<string, Entry> = {
   'gen.pageProgress': { zh: '已生成 {x} / {n} 页', en: 'Generated {x} / {n} slides' },
   'gen.pageCount': { zh: '已生成 {x} 页…', en: 'Generated {x} slides…' },
   'gen.quickNote': { zh: '「{topic}」 · 快速模式,页面实时揭幕 ↓', en: '“{topic}” · quick mode, pages appear live ↓' },
-  'gen.segmentFailed': { zh: '第 {i} 段生成失败', en: 'Segment {i} failed' },
-  'gen.retrySegment': { zh: '重试这一段（已生成的不重来）', en: 'Retry this segment (keeps finished pages)' },
+  'gen.segmentFailed': { zh: '第 {i} 批生成失败', en: 'Batch {i} failed' },
+  'gen.retrySegment': { zh: '只重试这一批（已完成的批次保留）', en: 'Retry this batch only (finished batches stay)' },
+  'gen.batchProgress': {
+    zh: '第 {b}/{m} 批 · 已生成 {x}/{n} 页',
+    en: 'Batch {b}/{m} · {x}/{n} slides',
+  },
   'gen.saveFailed': { zh: '课件已生成，但存入本地课件库失败', en: 'The deck was generated but could not be saved to your library' },
   'gen.saveFailedHint': {
     zh: '通常是浏览器存储空间不足或站点数据被限制。清理空间后点「重新保存」——不会重新生成，也不再计费。',
@@ -263,8 +274,12 @@ const DICT: Record<string, Entry> = {
   'home.titlePre': { zh: '一句话，生成', en: 'One line becomes a ' },
   'home.titleHi': { zh: '精美课件', en: 'beautiful deck' },
   'home.subtitle': {
-    zh: '输入一个主题，AI 自动编排结构与版式，在浏览器里像 PPT 一样播放。',
-    en: 'Type a topic; AI arranges the structure and layouts, and it plays like a slideshow in your browser.',
+    zh: '输入主题，或贴上提纲和讲稿。先确认内容规划和各部分的时长、页数，再分批生成。',
+    en: 'Type a topic, or paste an outline or script. Confirm the plan and each part’s time and pages, then generate in batches.',
+  },
+  'home.generateHint': {
+    zh: '先判断准备程度，确认内容规划后再分批生成（Ctrl/⌘ + Enter）',
+    en: 'Check how ready you are, confirm the plan, then generate in batches (Ctrl/⌘ + Enter)',
   },
   'home.placeholder': {
     zh: '例如：给初二讲光合作用，重点是对照实验',
@@ -305,8 +320,8 @@ const DICT: Record<string, Entry> = {
   },
   'home.briefLegend': { zh: '猜到的课件意图', en: 'Guessed brief' },
   'home.briefHint': {
-    zh: '生成前可以改。不改的话，快速生成仍是一键，并按这个猜测来写。',
-    en: 'Edit before generating, or leave it. Quick generate stays one click and follows this guess.',
+    zh: '生成前可以改。确认内容规划时会带上这里的听众、必讲点和不要写的内容。',
+    en: 'Edit before generating. The content plan keeps the audience, must-haves, and exclusions you set here.',
   },
   'home.briefReset': { zh: '按主题重猜', en: 'Re-guess' },
   'home.briefNoAudience': { zh: '听众未指定', en: 'audience not set' },
@@ -434,12 +449,59 @@ const DICT: Record<string, Entry> = {
   },
   'guided.qTitle': { zh: '先对准你心里的那份课件', en: 'Aim this at the deck you have in mind' },
   'guided.qSub': {
-    zh: '主题里还缺一点关键信息。选一选或补一句就行，也可以跳过。下一步会先跟你确认结构和必讲点。',
-    en: 'One or two things would change the deck. Pick or add a line, or skip. Next you’ll confirm the structure and what must be included.',
+    zh: '先补上会改变这份课件的信息。下一步是确认内容规划，还不会写页面。',
+    en: 'Fill in what would change this deck. Next you confirm the content plan — no slides are written yet.',
   },
   'guided.qOptimizing': { zh: '正在按主题优化建议…', en: 'Tailoring suggestions to your topic…' },
-  'guided.skipToStructure': { zh: '跳过，看整体结构', en: 'Skip to structure' },
+  'guided.skipToStructure': { zh: '跳过提问，确认内容规划', en: 'Skip questions and confirm the plan' },
   'guided.qCustom': { zh: '补充说明（可选）', en: 'Add a note (optional)' },
+
+  'ready.A': { zh: '还没定要讲什么', en: 'Not sure what to share yet' },
+  'ready.B': { zh: '目前只有一个主题', en: 'Only a topic so far' },
+  'ready.C': { zh: '已有提纲', en: 'Outline already written' },
+  'ready.D': { zh: '已有课件说明和讲稿', en: 'Brief and script already written' },
+  'ready.A.do': {
+    zh: '先一起收窄场合、听众和对方要带走的东西。确认内容规划之后才分成部分。',
+    en: 'Narrow the occasion, the audience, and what they should leave with. Parts come only after you confirm the plan.',
+  },
+  'ready.B.do': {
+    zh: '补上听众和目的。不会把一个词扩成一份通用目录。',
+    en: 'Add the audience and the goal. A topic word is not turned into a generic contents page.',
+  },
+  'ready.C.do': {
+    zh: '沿用你的提纲顺序，只核对并分配时长和页数，不另起一份目录。',
+    en: 'Your outline’s order stays. This step only checks it and assigns time and pages.',
+  },
+  'ready.D.do': {
+    zh: '内容已经定了。这里只切分和分配，生成时按你的讲稿写，不改成另一套说法。',
+    en: 'The content is fixed. This only slices and assigns. Slides follow your script.',
+  },
+  'plan.title': { zh: '确认内容规划', en: 'Confirm the content plan' },
+  'plan.confirm': { zh: '确认，去分部分', en: 'Confirm and split into parts' },
+  'plan.topic': { zh: '主题', en: 'Topic' },
+  'plan.topicPh': { zh: '这次到底要讲什么', en: 'What this share is actually about' },
+  'plan.main': { zh: '主要内容', en: 'Main content' },
+  'plan.mainPh': {
+    zh: '这次要讲什么、什么不讲。已有提纲或讲稿时，这里只核对，不重新写。',
+    en: 'What this share covers, and what it leaves out. An outline or script is checked here, not rewritten.',
+  },
+  'plan.needTitle': { zh: '先写上这次要讲的主题，再确认规划。', en: 'Write the topic for this share before confirming the plan.' },
+  'plan.duration': { zh: '分享时长按你选的 {m} 分钟，确认后分到各个部分。', en: 'The {m} minutes you chose will be split across the parts after this.' },
+  'plan.durationAuto': {
+    zh: '首页还没指定分享时长。各部分会按页数估算时间，不会另外规定一堂课有多长。',
+    en: 'No share length on the home page yet. Part times are estimated from the page count, and that estimate does not set how long the share is.',
+  },
+  'batch.heading': { zh: '生成批次', en: 'Generation batches' },
+  'batch.sub': {
+    zh: '按当前模型，一次大约写 {size} 页，共 {n} 批。批次不跨部分。不用再点确认。',
+    en: 'This model writes about {size} slides per call, {n} calls in all. A batch stays inside one part. No extra confirmation.',
+  },
+  'batch.item': { zh: '第 {i} 批 · {part} · 第 {from}–{to} 页 · {main}', en: 'Batch {i} · {part} · slides {from}–{to} · {main}' },
+  'batch.note': {
+    zh: '某一批失败时只重试那一批，已经完成的批次保留。',
+    en: 'If a batch fails, only that batch is retried. Finished batches stay.',
+  },
+  'batch.untitled': { zh: '未命名部分', en: 'Untitled part' },
 
   // Viewer / player
   'reh.button': { zh: '练习模式（按讲稿估时逐页排练）', en: 'Rehearse (per-page timing from the script)' },

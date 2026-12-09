@@ -62,13 +62,23 @@ test('model sheet keeps the continue control outside the scrolling options', () 
 
 test('a missing key returns to the generation that was started', () => {
   assert.match(guided, /savePendingGen\(\{ mode: 'guided'/)
-  assert.match(generating, /savePendingGen\(\{ mode: 'quick'/)
   assert.match(settings, /data-pending-go/)
-  assert.match(settings, /startGuidedGeneration/)
-  assert.match(settings, /quickGenerateAndPlay/)
+  assert.match(settings, /startGuidedGeneration\(next\.topic/)
+  assert.doesNotMatch(settings, /quickGenerateAndPlay/)
+  assert.doesNotMatch(generating, /quickGenerateAndPlay/)
+  assert.doesNotMatch(generating, /savePendingGen\(\{ mode: 'quick'/)
   assert.match(home, /loadPendingGen/)
   assert.match(css, /\.form-input\s*\{[^}]*scroll-margin-bottom:\s*calc\(var\(--tab-h\)/)
   assert.match(css, /\.pending-gen\s*\{[^}]*position:\s*sticky/)
+})
+
+test('the homepage has one planned generate button and no one-shot shortcut', () => {
+  assert.equal((home.match(/<button[^>]*data-generate/g) ?? []).length, 1)
+  assert.doesNotMatch(home, /data-quick/)
+  assert.doesNotMatch(home, /quickGenerateAndPlay/)
+  assert.doesNotMatch(home, /home\.custom/)
+  assert.match(home, /startGuidedGeneration/)
+  assert.match(home, /metaKey \|\| e\.ctrlKey\)[\s\S]{0,120}startGuidedGeneration|metaKey \|\| e\.ctrlKey\)[\s\S]{0,80}submit\(\)/)
 })
 
 test('viewer tools can open without covering the slide as a rotate wall', () => {

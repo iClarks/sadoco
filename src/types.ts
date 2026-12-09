@@ -195,6 +195,31 @@ export interface DeckIntent {
   gaps: IntentGap[]
 }
 
+/** How far the user has prepared. Decides whether we invent, follow, or only slice. */
+export type ReadinessLevel = 'A' | 'B' | 'C' | 'D'
+
+/** One user-authored block (outline heading or script slice) before we allocate time. */
+export interface PlannedPart {
+  title: string
+  body: string
+}
+
+/**
+ * Confirmed before parts are planned. For C and D this is the user's own
+ * wording; later steps allocate, they don't rewrite it.
+ */
+export interface ContentPlan {
+  title: string
+  audience?: string
+  outcome?: string
+  mustInclude: string[]
+  avoid: string[]
+  /** Main content of this share. */
+  mainContent: string
+  /** Present for C and D: the user's divisions, in order. */
+  parts?: PlannedPart[]
+}
+
 export interface GenerateOptions {
   audience?: string
   tone?: string
@@ -217,8 +242,15 @@ export interface GenerateOptions {
   richContent?: boolean
   /** The deck the user has in mind. Present on every generation path. */
   intent?: DeckIntent
-  /** Quick path skips outline confirmation; the prompt must still commit. */
+  /**
+   * Whole-deck one-shot. The product UI does not set this. The eval harness
+   * still does, so the flag stays on the options type.
+   */
   quick?: boolean
+  /** A–D readiness. Set once the homepage entry has judged the topic. */
+  readiness?: ReadinessLevel
+  /** Content plan the user confirmed before parts and page writing. */
+  contentPlan?: ContentPlan
 }
 
 /** One clarifying question with quick-pick suggestions. `gap` is local-only. */
@@ -252,6 +284,13 @@ export interface Section {
   brief?: string
   /** Estimated number of pages for this part, including its section-divider page. */
   pages?: number
+  /**
+   * Minutes for this part. When the user chose a share duration, the parts'
+   * minutes sum to that duration. Editing pages does not change it.
+   */
+  minutes?: number
+  /** The user's own words for this part (outline body or script slice). */
+  source?: string
 }
 
 /** The high-level structure the user reviews first (parts), before pages. */

@@ -18,7 +18,6 @@ import { toast } from '../lib/toast'
 import { navigate } from '../router'
 import { t } from '../i18n'
 import { startGuidedGeneration } from './guided'
-import { quickGenerateAndPlay } from './generating'
 
 const PROVIDER_HINTS: Record<Provider, { base: string; model: string; noteKey: string }> = {
   anthropic: {
@@ -448,11 +447,13 @@ export function renderSettings(view: HTMLElement): () => void {
     const next = loadPendingGen()
     if (!next) return
     const start = () => {
-      if (next.mode === 'quick') quickGenerateAndPlay(next.topic, next.opts)
-      else startGuidedGeneration(next.topic, next.opts)
+      // Older pending records may say "quick". They resume on the planned path.
+      const opts = { ...next.opts }
+      delete opts.quick
+      startGuidedGeneration(next.topic, opts)
     }
-    // hashchange is queued, not sync. Home has to restore the topic before
-    // quick mode drops the pending record on a successful save.
+    // hashchange is queued, not sync. Home restores the topic before the
+    // planned flow opens.
     window.addEventListener('hashchange', function onHash() {
       window.removeEventListener('hashchange', onHash)
       start()
