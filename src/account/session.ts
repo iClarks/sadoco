@@ -3,7 +3,7 @@ export type SessionUser = { id: string; email: string }
 let user: SessionUser | null = null
 const listeners = new Set<() => void>()
 
-export const DECKS_CHANGED = 'sadoco-decks-changed'
+export const DECKS_CHANGED = 'saydoco-decks-changed'
 
 export function getSessionUser(): SessionUser | null {
   return user

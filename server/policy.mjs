@@ -1,7 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto'
 
 /** Distinct from the frozen Next.js app's Auth.js cookie. */
-export const SESSION_COOKIE = 'sadoco_session'
+export const SESSION_COOKIE = 'saydoco_session'
+/** Previous cookie. Still accepted until it expires; a valid one is copied onto SESSION_COOKIE. */
+export const LEGACY_SESSION_COOKIE = 'sadoco_session'
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 30
 
 const buckets = new Map()
@@ -44,9 +46,9 @@ export function cookieDomain(hostHeader, env) {
 }
 
 /** HttpOnly session cookie. `domain` is set only for the apex/www pair. */
-export function sessionCookie(token, { secure, maxAge, domain }) {
+export function sessionCookie(token, { secure, maxAge, domain, name = SESSION_COOKIE }) {
   const parts = [
-    `${SESSION_COOKIE}=${encodeURIComponent(token)}`,
+    `${name}=${encodeURIComponent(token)}`,
     'HttpOnly',
     'Path=/',
     'SameSite=Lax',
@@ -55,6 +57,25 @@ export function sessionCookie(token, { secure, maxAge, domain }) {
   if (domain) parts.push(`Domain=${domain}`)
   if (secure) parts.push('Secure')
   return parts.join('; ')
+}
+
+/** Expire the current cookie and the previous name. Logout must clear both. */
+export function clearSessionCookies({ secure, domain }) {
+  return [SESSION_COOKIE, LEGACY_SESSION_COOKIE].map((name) =>
+    sessionCookie('', { secure, maxAge: 0, domain, name }),
+  )
+}
+
+/**
+ * Prefer the current cookie. When it is absent, the previous name still
+ * authenticates. `fromLegacy` means the response should write SESSION_COOKIE.
+ */
+export function readSessionToken(header) {
+  const current = readCookie(header, SESSION_COOKIE)
+  if (current) return { token: current, fromLegacy: false }
+  const legacy = readCookie(header, LEGACY_SESSION_COOKIE)
+  if (legacy) return { token: legacy, fromLegacy: true }
+  return { token: '', fromLegacy: false }
 }
 
 export function readCookie(header, name) {

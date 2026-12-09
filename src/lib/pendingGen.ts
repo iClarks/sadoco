@@ -1,6 +1,9 @@
 import type { GenerateOptions } from '../types'
+import { readMigrated, removeMigrated, writeMigrated } from './migrateStorage'
 
-const KEY = 'sadoco.pendingGen.v1'
+const KEY = 'saydoco.pendingGen.v1'
+/** Previous sessionStorage key. Copied forward when KEY is absent. */
+const LEGACY_KEY = 'sadoco.pendingGen.v1'
 
 export type PendingMode = 'guided' | 'quick'
 
@@ -18,7 +21,7 @@ function store(storage?: Storage): Storage {
 
 export function loadPendingGen(storage?: Storage): PendingGen | null {
   try {
-    const raw = store(storage).getItem(KEY)
+    const raw = readMigrated(store(storage), KEY, LEGACY_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw) as Partial<PendingGen>
     if (parsed.mode !== 'guided' && parsed.mode !== 'quick') return null
@@ -37,8 +40,10 @@ export function savePendingGen(pending: PendingGen, storage?: Storage): void {
   if (!topic) return
   if (pending.mode !== 'guided' && pending.mode !== 'quick') return
   try {
-    store(storage).setItem(
+    writeMigrated(
+      store(storage),
       KEY,
+      LEGACY_KEY,
       JSON.stringify({ mode: pending.mode, topic, opts: pending.opts ?? {} }),
     )
   } catch {
@@ -48,7 +53,7 @@ export function savePendingGen(pending: PendingGen, storage?: Storage): void {
 
 export function clearPendingGen(storage?: Storage): void {
   try {
-    store(storage).removeItem(KEY)
+    removeMigrated(store(storage), KEY, LEGACY_KEY)
   } catch {
     /* ignore */
   }

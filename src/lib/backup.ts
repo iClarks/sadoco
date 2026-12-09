@@ -6,7 +6,7 @@ import { listDecks, importDecks } from '../store/db'
 import { sanitizeDeck } from '../render/normalize'
 import type { Deck } from '../types'
 
-const MAGIC = 'sadoco'
+const BACKUP_APP = 'saydoco'
 
 interface BackupFile {
   app: string
@@ -15,16 +15,20 @@ interface BackupFile {
   decks: Deck[]
 }
 
-/** Serialize the whole library into a backup object. `now` = Date.now(). */
-export async function buildBackup(now: number): Promise<BackupFile> {
-  const decks = await listDecks()
-  return { app: MAGIC, version: 1, exportedAt: new Date(now).toISOString(), decks }
+/** Wrap decks in the backup envelope. `now` = Date.now(). */
+export function backupPayload(decks: Deck[], now: number): BackupFile {
+  return { app: BACKUP_APP, version: 1, exportedAt: new Date(now).toISOString(), decks }
 }
 
-/** A dated filename like `sadoco-backup-2026-07-05.json`. `now` = Date.now(). */
+/** Serialize the whole library into a backup object. `now` = Date.now(). */
+export async function buildBackup(now: number): Promise<BackupFile> {
+  return backupPayload(await listDecks(), now)
+}
+
+/** A dated filename like `saydoco-backup-2026-07-05.json`. `now` = Date.now(). */
 export function backupFilename(now: number): string {
   const iso = new Date(now).toISOString().slice(0, 10)
-  return `sadoco-backup-${iso}.json`
+  return `saydoco-backup-${iso}.json`
 }
 
 /** Trigger a browser download of `text` as `filename`. */
@@ -42,8 +46,10 @@ export function downloadText(filename: string, text: string, type = 'application
 
 /**
  * Read + validate an uploaded backup file, returning its decks. Accepts either
- * our wrapper `{app, decks}` or a bare array of decks. Throws with a
- * user-facing (already-localized by the caller) key on bad input.
+ * our wrapper `{app, decks}` or a bare array of decks. `app` is a label, not a
+ * gate: exports from before the rename used the previous product id and still
+ * restore. Throws with a user-facing (already-localized by the caller) key on
+ * bad input.
  */
 export async function parseBackupFile(file: File): Promise<Deck[]> {
   const text = await file.text()

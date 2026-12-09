@@ -16,8 +16,10 @@ import {
 } from './db.mjs'
 import { hashPassword, verifyPassword } from './password.mjs'
 import {
+  LEGACY_SESSION_COOKIE,
   SESSION_COOKIE,
   SESSION_MAX_AGE,
+  clearSessionCookies,
   clientKey,
   cookieDomain,
   cookiesAreSecure,
@@ -27,6 +29,7 @@ import {
   parseDeck,
   rateLimit,
   readCookie,
+  readSessionToken,
   sessionCookie,
   validDeckId,
   validEmail,
@@ -87,8 +90,8 @@ function wantsJson(req) {
  * Listens on PORT (Railway injects it). Production AUTH_URL is
  * https://saydoco.com. www.saydoco.com shares that session cookie.
  */
-export function start(env = process.env) {
-  const pool = createPool(env)
+export function start(env = process.env, deps = {}) {
+  const pool = Object.prototype.hasOwnProperty.call(deps, 'pool') ? deps.pool : createPool(env)
   const secret = (env.AUTH_SECRET || '').trim()
   const secure = cookiesAreSecure(env)
   if (pool) {
@@ -140,8 +143,9 @@ async function handle(req, res, ctx) {
 
 async function handleApi(req, res, pathname, ctx) {
   if (pathname === '/api/auth/me' && req.method === 'GET') {
-    const user = await currentUser(req, ctx)
-    sendJson(res, 200, { user })
+    const session = await currentUser(req, ctx)
+    const extra = session.setCookie ? [['set-cookie', session.setCookie]] : []
+    sendJson(res, 200, { user: session.user }, extra)
     return
   }
 
@@ -216,13 +220,20 @@ async function handleApi(req, res, pathname, ctx) {
       return
     }
     if (authReady(ctx)) {
-      const token = readCookie(req.headers.cookie, SESSION_COOKIE)
-      if (token) {
-        await ensureSchema(ctx.pool)
+      await ensureSchema(ctx.pool)
+      const seen = new Set()
+      for (const name of [SESSION_COOKIE, LEGACY_SESSION_COOKIE]) {
+        const token = readCookie(req.headers.cookie, name)
+        if (!token || seen.has(token)) continue
+        seen.add(token)
         await deleteSession(ctx.pool, hashToken(token, ctx.secret))
       }
     }
-    sendJson(res, 200, { ok: true }, [['set-cookie', setCookie(ctx, req, '', 0)]])
+    const clearing = clearSessionCookies({
+      secure: ctx.secure,
+      domain: cookieDomain(req.headers.host, ctx.env),
+    }).map((value) => ['set-cookie', value])
+    sendJson(res, 200, { ok: true }, clearing)
     return
   }
 
@@ -235,51 +246,54 @@ async function handleApi(req, res, pathname, ctx) {
     sendJson(res, 503, { error: 'unavailable' })
     return
   }
-  const user = await currentUser(req, ctx)
-  if (!user) {
+  const session = await currentUser(req, ctx)
+  if (!session.user) {
     sendJson(res, 401, { error: 'unauthorized' })
     return
   }
+  const user = session.user
+  const extra = session.setCookie ? [['set-cookie', session.setCookie]] : []
+  const reply = (status, body) => sendJson(res, status, body, extra)
   await ensureSchema(ctx.pool)
   const deckId = deckMatch[1] ? decodeURIComponent(deckMatch[1]) : ''
 
   if (!deckId && req.method === 'GET') {
-    sendJson(res, 200, { decks: await listDecks(ctx.pool, user.id) })
+    reply(200, { decks: await listDecks(ctx.pool, user.id) })
     return
   }
   if (!validDeckId(deckId)) {
-    sendJson(res, 400, { error: 'invalid_deck' })
+    reply(400, { error: 'invalid_deck' })
     return
   }
   if (req.method === 'PUT') {
     if (!writeAllowed(req.headers)) {
-      sendJson(res, 403, { error: 'forbidden' })
+      reply(403, { error: 'forbidden' })
       return
     }
     if (!wantsJson(req)) {
-      sendJson(res, 415, { error: 'invalid_json' })
+      reply(415, { error: 'invalid_json' })
       return
     }
     const body = await readJson(req, DECK_BODY_LIMIT)
     const deck = parseDeck(body, deckId)
     if (!deck) {
-      sendJson(res, 400, { error: 'invalid_deck' })
+      reply(400, { error: 'invalid_deck' })
       return
     }
     await upsertDeck(ctx.pool, user.id, deck)
-    sendJson(res, 200, { ok: true })
+    reply(200, { ok: true })
     return
   }
   if (req.method === 'DELETE') {
     if (!writeAllowed(req.headers)) {
-      sendJson(res, 403, { error: 'forbidden' })
+      reply(403, { error: 'forbidden' })
       return
     }
     await deleteDeck(ctx.pool, user.id, deckId)
-    sendJson(res, 200, { ok: true })
+    reply(200, { ok: true })
     return
   }
-  sendJson(res, 405, { error: 'method_not_allowed' })
+  reply(405, { error: 'method_not_allowed' })
 }
 
 function authReady(ctx) {
@@ -287,16 +301,24 @@ function authReady(ctx) {
 }
 
 async function currentUser(req, ctx) {
-  if (!authReady(ctx)) return null
-  const token = readCookie(req.headers.cookie, SESSION_COOKIE)
-  if (!token) return null
+  if (!authReady(ctx)) return { user: null, setCookie: '' }
+  const read = readSessionToken(req.headers.cookie)
+  if (!read.token) return { user: null, setCookie: '' }
   try {
     await ensureSchema(ctx.pool)
-    const row = await getSession(ctx.pool, hashToken(token, ctx.secret))
-    return row ? { id: row.id, email: row.email } : null
+    const row = await getSession(ctx.pool, hashToken(read.token, ctx.secret))
+    if (!row) return { user: null, setCookie: '' }
+    const setCookie = read.fromLegacy
+      ? sessionCookie(read.token, {
+          secure: ctx.secure,
+          maxAge: SESSION_MAX_AGE,
+          domain: cookieDomain(req.headers.host, ctx.env),
+        })
+      : ''
+    return { user: { id: row.id, email: row.email }, setCookie }
   } catch (err) {
     console.error('session lookup failed', err.code || err.message)
-    return null
+    return { user: null, setCookie: '' }
   }
 }
 
