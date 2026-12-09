@@ -500,6 +500,28 @@ button { font-family: inherit; }
 }
 .gen__error { color: #fca5b5; }
 .gen__actions { margin-top: 22px; display: flex; gap: 12px; justify-content: center; }
+.plan-check {
+  flex: none;
+  max-height: 42vh;
+  overflow: auto;
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  text-align: left;
+}
+.plan-check h3 { margin: 0 0 4px; font-size: 16px; color: var(--text-strong); }
+.plan-check__lead { margin: 0 0 10px; color: var(--text-muted); font-size: 13px; }
+.plan-check ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.plan-check__item { padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); }
+.plan-check__row { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.plan-check__name { font-weight: 650; color: var(--text-strong); }
+.plan-check__status { font-size: 13px; }
+.plan-check__item p { margin: 4px 0 0; font-size: 13px; color: var(--text-muted); }
+.plan-check__item.is-pass .plan-check__status { color: #3dd68c; }
+.plan-check__item.is-fail .plan-check__status { color: var(--danger); }
+.plan-check__item.is-na .plan-check__status { color: var(--text-dim); }
 
 /* ---------- Live generation feedback (streamed page titles) ---------- */
 /* ---------- Generating: live thumbnail wall ---------- */

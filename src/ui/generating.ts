@@ -11,8 +11,10 @@ import { navigate } from '../router'
 import { toast } from '../lib/toast'
 import { escapeHtml } from '../lib/markdown'
 import { clearDraft } from '../lib/draft'
+import { checkConfirmedPlan, confirmedPlanFrom, type ConfirmedPlan } from '../lib/planCheck'
+import { renderPlanCheck } from './planCheckView'
 import { t } from '../i18n'
-import type { GenerateOptions, Outline } from '../types'
+import type { GenerateOptions, Outline, Structure } from '../types'
 
 export interface GenerateHooks {
   /** The deck was saved and playback is opening — tear down whatever's beneath. */
@@ -35,6 +37,8 @@ export function generateAndPlay(
   opts: GenerateOptions,
   outline: Outline,
   hooks: GenerateHooks = {},
+  /** Parts the user confirmed. Minutes and script slices live here, not on the slides. */
+  confirmed?: Pick<Structure, 'sections' | 'mustInclude'>,
 ): void {
   if (!llmAccessReady()) {
     void ensureLlmAccess().then(() => generateAndPlay(topic, opts, outline, hooks))
@@ -134,6 +138,10 @@ export function generateAndPlay(
     if (opts.material?.trim()) deck.material = opts.material.trim().slice(0, MATERIAL_MAX_CHARS)
     const kept = sanitizeIntent(opts.intent)
     if (kept) deck.intent = kept
+    // The check reads the confirmed plan and the finished slides. It does not
+    // rewrite either. The user sees it before the deck is saved and opened.
+    const plan: ConfirmedPlan = confirmedPlanFrom(confirmed, outline, opts)
+    const report = checkConfirmedPlan(deck.slides, plan)
     // Background images are fetched lazily in the player (non-blocking).
     // A save failure is NOT a generation failure: its retry only re-saves
     // (nothing regenerated or billed), instead of re-streaming the last
@@ -148,7 +156,24 @@ export function generateAndPlay(
         })
         .catch(() => showSaveError(save))
     }
-    save()
+    showPlanCheck(report, save)
+  }
+
+  const showPlanCheck = (items: ReturnType<typeof checkConfirmedPlan>, onOpen: () => void) => {
+    progressEl.textContent = t('planCheck.done')
+    el.querySelector('[data-plan-check]')?.remove()
+    filmEl.insertAdjacentHTML('afterend', renderPlanCheck(items))
+    el.querySelector<HTMLElement>('.plan-check')?.focus()
+    actionsEl.innerHTML = `
+      <button class="btn btn--ghost" type="button" data-back>${t('gen.backToOutline')}</button>
+      <button class="btn btn--primary" type="button" data-open>${t('planCheck.open')}</button>`
+    actionsEl.querySelector('[data-back]')!.addEventListener('click', dismiss)
+    actionsEl.querySelector('[data-open]')!.addEventListener('click', () => {
+      actionsEl.querySelectorAll('button').forEach((btn) => {
+        ;(btn as HTMLButtonElement).disabled = true
+      })
+      onOpen()
+    })
   }
 
   const showSaveError = (retry: () => void) => {

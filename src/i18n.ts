@@ -217,6 +217,20 @@ const DICT: Record<string, Entry> = {
   },
   'gen.retrySave': { zh: '重新保存', en: 'Save again' },
   'gen.backToOutline': { zh: '返回大纲', en: 'Back to outline' },
+  'planCheck.done': { zh: '全部批次已写完', en: 'All batches are written' },
+  'planCheck.title': { zh: '对照总体规划', en: 'Checked against the plan' },
+  'planCheck.lead': {
+    zh: '对照你确认过的计划看了这四项。课件和讲稿都没有被改。',
+    en: 'These four checks compare the deck with the plan you confirmed. Nothing was rewritten.',
+  },
+  'planCheck.parts': { zh: '部分是否齐全', en: 'Parts all present' },
+  'planCheck.duration': { zh: '时长是否仍是分享时长', en: 'Share length unchanged' },
+  'planCheck.must': { zh: '必讲点是否还在', en: 'Must-include points still there' },
+  'planCheck.script': { zh: '讲稿是否被改写', en: 'Script rewritten' },
+  'planCheck.pass': { zh: '通过', en: 'Pass' },
+  'planCheck.fail': { zh: '未通过', en: 'Not passed' },
+  'planCheck.na': { zh: '不适用', en: 'Not applicable' },
+  'planCheck.open': { zh: '打开课件', en: 'Open the deck' },
 
   // Home
   'home.kicker': { zh: 'SayDoCo · AI 课件', en: 'SayDoCo · AI decks' },
