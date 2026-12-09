@@ -410,12 +410,18 @@ export function startPageOutline(
         // The wizard stays alive UNDER the generating overlay: cancelling or a
         // failed generation drops the user back on this overview instead of
         // vaporizing every confirmed part.
-        generateAndPlay(trimmed, opts, edited, {
-          onDone: () => el.remove(),
-          onDismiss: () => {
-            /* overview is still rendered beneath — nothing to do */
+        generateAndPlay(
+          trimmed,
+          opts,
+          edited,
+          {
+            onDone: () => el.remove(),
+            onDismiss: () => {
+              /* overview is still rendered beneath — nothing to do */
+            },
           },
-        })
+          { sections: structure.sections, mustInclude: structure.mustInclude },
+        )
       },
     })
   }
